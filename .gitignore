@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+node_modules/
+**/CLAUDE.md
+!/CLAUDE.md
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+venv/
+dist/
+build/
