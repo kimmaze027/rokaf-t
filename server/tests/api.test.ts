@@ -311,3 +311,197 @@ describe("SMTP 발송 실패 처리", () => {
     expect(verifyBody.error.code).toBe("CODE_EXPIRED");
   });
 });
+
+describe("일정(캘린더)", () => {
+  const email = "calendar@example.com";
+  const password = "password1234";
+  let token = "";
+  let eventId = "";
+  let otherToken = "";
+
+  test("가입·인증·온보딩 준비", async () => {
+    const reg = await call<AuthBody>("POST", "/v1/auth/email/register", {
+      email,
+      password,
+    });
+    const verify = await call<AuthBody>("POST", "/v1/auth/email/verify", {
+      email,
+      code: reg.json?.devCode ?? "",
+    });
+    token = verify.json?.accessToken ?? "";
+    const onboard = await call<ProfileBody>(
+      "PATCH",
+      "/v1/me",
+      {
+        generation: 884,
+        enlistDate: "2026-10-26",
+        dischargeDate: "2028-07-25",
+        onboardingCompleted: true,
+      },
+      token,
+    );
+    expect(onboard.status).toBe(200);
+
+    const other = await call<AuthBody>("POST", "/v1/auth/email/register", {
+      email: "calendar2@example.com",
+      password,
+    });
+    const otherVerify = await call<AuthBody>("POST", "/v1/auth/email/verify", {
+      email: "calendar2@example.com",
+      code: other.json?.devCode ?? "",
+    });
+    otherToken = otherVerify.json?.accessToken ?? "";
+  });
+
+  test("인증 없이 접근 불가", async () => {
+    const res = await call("GET", "/v1/events");
+    expect(res.status).toBe(401);
+  });
+
+  test("휴가 일정 생성", async () => {
+    const res = await call<{ event: { id: string; kind: string; title: string } }>(
+      "POST",
+      "/v1/events",
+      {
+        kind: "leave",
+        title: "포상휴가",
+        startDate: "2027-04-01",
+        endDate: "2027-04-05",
+        memo: "부모님 방문",
+      },
+      token,
+    );
+    expect(res.status).toBe(201);
+    expect(res.json?.event.kind).toBe("leave");
+    expect(res.json?.event.title).toBe("포상휴가");
+    eventId = res.json?.event.id ?? "";
+    expect(eventId).not.toBe("");
+  });
+
+  test("기간 조회는 겹치는 일정을 포함한다", async () => {
+    const inside = await call<{ events: unknown[] }>(
+      "GET",
+      "/v1/events?from=2027-04-03&to=2027-04-10",
+      undefined,
+      token,
+    );
+    expect(inside.json?.events.length).toBe(1);
+    const outside = await call<{ events: unknown[] }>(
+      "GET",
+      "/v1/events?from=2027-05-01&to=2027-05-31",
+      undefined,
+      token,
+    );
+    expect(outside.json?.events.length).toBe(0);
+  });
+
+  test("잘못된 입력 거부", async () => {
+    const badKind = await call<ErrorBody>(
+      "POST",
+      "/v1/events",
+      { kind: "vacation", title: "x", startDate: "2027-04-01" },
+      token,
+    );
+    expect(badKind.status).toBe(422);
+    expect(badKind.json?.error.code).toBe("INVALID_KIND");
+
+    const badRange = await call<ErrorBody>(
+      "POST",
+      "/v1/events",
+      { kind: "leave", title: "x", startDate: "2027-04-05", endDate: "2027-04-01" },
+      token,
+    );
+    expect(badRange.status).toBe(422);
+    expect(badRange.json?.error.code).toBe("INVALID_DATE_RANGE");
+
+    const emptyTitle = await call<ErrorBody>(
+      "POST",
+      "/v1/events",
+      { kind: "leave", title: "   ", startDate: "2027-04-01" },
+      token,
+    );
+    expect(emptyTitle.status).toBe(422);
+  });
+
+  test("일정 수정", async () => {
+    const res = await call<{ event: { title: string; endDate: string | null } }>(
+      "PATCH",
+      `/v1/events/${eventId}`,
+      { title: "포상휴가(변경)", endDate: null },
+      token,
+    );
+    expect(res.status).toBe(200);
+    expect(res.json?.event.title).toBe("포상휴가(변경)");
+    expect(res.json?.event.endDate).toBeNull();
+  });
+
+  test("다른 사용자의 일정은 보이지 않고 수정 불가", async () => {
+    const list = await call<{ events: unknown[] }>("GET", "/v1/events", undefined, otherToken);
+    expect(list.json?.events.length).toBe(0);
+    const patch = await call<ErrorBody>(
+      "PATCH",
+      `/v1/events/${eventId}`,
+      { title: "탈취" },
+      otherToken,
+    );
+    expect(patch.status).toBe(404);
+    expect(patch.json?.error.code).toBe("EVENT_NOT_FOUND");
+  });
+
+  test("일정 삭제", async () => {
+    const del = await call("DELETE", `/v1/events/${eventId}`, undefined, token);
+    expect(del.status).toBe(204);
+    const again = await call("DELETE", `/v1/events/${eventId}`, undefined, token);
+    expect(again.status).toBe(404);
+    const list = await call<{ events: unknown[] }>("GET", "/v1/events", undefined, token);
+    expect(list.json?.events.length).toBe(0);
+  });
+
+  test("월급일 산출", async () => {
+    const res = await call<{
+      paydays: { date: string; rank: string; amount: number; serviceMonth: number }[];
+      note: string;
+    }>("GET", "/v1/pay", undefined, token);
+    expect(res.status).toBe(200);
+    const paydays = res.json?.paydays ?? [];
+    expect(paydays[0]?.date).toBe("2026-11-10");
+    expect(paydays[0]?.rank).toBe("이병");
+    expect(paydays[0]?.amount).toBe(750_000);
+    const last = paydays[paydays.length - 1];
+    expect(last?.date).toBe("2028-07-10");
+    expect(last?.rank).toBe("병장");
+    expect(last?.amount).toBe(1_500_000);
+    // 21개월 복무: 입영 2026-10, 첫 지급 2026-11 ~ 마지막 2028-07 = 21회
+    expect(paydays.length).toBe(21);
+    expect(paydays.every((p) => p.date.endsWith("-10"))).toBe(true);
+    expect(res.json?.note).toContain("기본봉급");
+  });
+
+  test("온보딩 미완료면 월급일 조회 거부", async () => {
+    const res = await call<ErrorBody>("GET", "/v1/pay", undefined, otherToken);
+    expect(res.status).toBe(409);
+    expect(res.json?.error.code).toBe("PROFILE_INCOMPLETE");
+  });
+});
+
+describe("일정 생성 시 endDate 생략/null 허용", () => {
+  test("endDate null로 생성 성공", async () => {
+    const reg = await call<AuthBody>("POST", "/v1/auth/email/register", {
+      email: "single@example.com",
+      password: "password1234",
+    });
+    const verify = await call<AuthBody>("POST", "/v1/auth/email/verify", {
+      email: "single@example.com",
+      code: reg.json?.devCode ?? "",
+    });
+    const token = verify.json?.accessToken ?? "";
+    const res = await call<{ event: { endDate: string | null } }>(
+      "POST",
+      "/v1/events",
+      { kind: "schedule", title: "외박", startDate: "2026-12-20", endDate: null },
+      token,
+    );
+    expect(res.status).toBe(201);
+    expect(res.json?.event.endDate).toBeNull();
+  });
+});

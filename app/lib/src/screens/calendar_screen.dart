@@ -1,0 +1,610 @@
+import 'package:flutter/material.dart';
+
+import '../api.dart';
+import '../models.dart';
+import '../session.dart';
+
+/// 월 단위 캘린더: 휴가·일정 기록과 매월 10일 월급일 표시.
+class CalendarScreen extends StatefulWidget {
+  const CalendarScreen({super.key, required this.session});
+
+  final SessionController session;
+
+  @override
+  State<CalendarScreen> createState() => _CalendarScreenState();
+}
+
+class _CalendarScreenState extends State<CalendarScreen> {
+  late DateTime _month;
+  late DateTime _selected;
+  List<CalendarEvent> _events = const [];
+  Map<DateTime, Payday> _paydays = const {};
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final today = DateTime.now();
+    _month = DateTime.utc(today.year, today.month);
+    _selected = DateTime.utc(today.year, today.month, today.day);
+    _load();
+  }
+
+  DateTime get _monthStart => DateTime.utc(_month.year, _month.month);
+  DateTime get _monthEnd => DateTime.utc(_month.year, _month.month + 1, 0);
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final api = widget.session.api;
+      final results = await Future.wait<Object>([
+        api.listEvents(from: _monthStart.subtract(const Duration(days: 7)), to: _monthEnd.add(const Duration(days: 7))),
+        api.fetchPaydays(),
+      ]);
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _events = results[0] as List<CalendarEvent>;
+        _paydays = {
+          for (final payday in results[1] as List<Payday>)
+            DateTime.utc(payday.date.year, payday.date.month, payday.date.day): payday,
+        };
+        _loading = false;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _error = error.message;
+        _loading = false;
+      });
+    }
+  }
+
+  void _changeMonth(int delta) {
+    setState(() {
+      _month = DateTime.utc(_month.year, _month.month + delta);
+      _selected = DateTime.utc(_month.year, _month.month, 1);
+    });
+    _load();
+  }
+
+  Payday? _paydayOn(DateTime day) => _paydays[DateTime.utc(day.year, day.month, day.day)];
+
+  List<CalendarEvent> _eventsOn(DateTime day) =>
+      _events.where((event) => event.covers(DateTime.utc(day.year, day.month, day.day))).toList();
+
+  Future<void> _openEditor({CalendarEvent? existing, DateTime? day}) async {
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => _EventEditor(
+        api: widget.session.api,
+        event: existing,
+        initialDate: day ?? _selected,
+      ),
+    );
+    if (saved == true) {
+      await _load();
+    }
+  }
+
+  Future<void> _delete(CalendarEvent event) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('일정 삭제'),
+        content: Text('“${event.title}” 일정을 삭제할까요?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) {
+      return;
+    }
+    try {
+      await widget.session.api.deleteEvent(event.id);
+      await _load();
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.message)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // 월급 카드는 선택일과 무관하게 보고 있는 달의 10일 기준으로 항상 노출한다.
+    final monthPayday = _paydays[DateTime.utc(_month.year, _month.month, 10)];
+    final selectedEvents = _eventsOn(_selected);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('캘린더'),
+        actions: [
+          IconButton(
+            tooltip: '새로고침',
+            onPressed: _load,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _openEditor(day: _selected),
+        icon: const Icon(Icons.add),
+        label: const Text('일정 추가'),
+      ),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+          children: [
+            _monthHeader(theme),
+            if (_loading) const Padding(
+              padding: EdgeInsets.symmetric(vertical: 24),
+              child: Center(child: CircularProgressIndicator()),
+            ) else if (_error != null)
+              _errorCard(theme)
+            else
+              _monthGrid(theme),
+            const SizedBox(height: 20),
+            if (monthPayday != null) _payCard(theme, monthPayday),
+            if (monthPayday != null) const SizedBox(height: 12),
+            Text(
+              '${_selected.month}월 ${_selected.day}일 일정',
+              style: theme.textTheme.titleMedium,
+            ),
+            const SizedBox(height: 8),
+            if (selectedEvents.isEmpty)
+              Text(
+                '등록된 일정이 없습니다. 오른쪽 아래 버튼으로 추가할 수 있습니다.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            for (final event in selectedEvents) _eventTile(theme, event),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _monthHeader(ThemeData theme) {
+    return Row(
+      children: [
+        IconButton(
+          onPressed: () => _changeMonth(-1),
+          icon: const Icon(Icons.chevron_left),
+          tooltip: '이전 달',
+        ),
+        Expanded(
+          child: Center(
+            child: Text(
+              '${_month.year}년 ${_month.month}월',
+              style: theme.textTheme.titleLarge,
+            ),
+          ),
+        ),
+        IconButton(
+          onPressed: () => _changeMonth(1),
+          icon: const Icon(Icons.chevron_right),
+          tooltip: '다음 달',
+        ),
+      ],
+    );
+  }
+
+  Widget _errorCard(ThemeData theme) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '일정을 불러오지 못했습니다',
+              style: theme.textTheme.titleSmall,
+            ),
+            const SizedBox(height: 4),
+            Text(_error ?? '', style: theme.textTheme.bodySmall),
+            const SizedBox(height: 8),
+            FilledButton.tonal(onPressed: _load, child: const Text('다시 시도')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _monthGrid(ThemeData theme) {
+    final firstWeekday = _monthStart.weekday; // 1=월
+    final daysInMonth = _monthEnd.day;
+    final cells = <Widget>[];
+    for (var i = 1; i < firstWeekday; i++) {
+      cells.add(const SizedBox.shrink());
+    }
+    for (var day = 1; day <= daysInMonth; day++) {
+      cells.add(_dayCell(theme, DateTime.utc(_month.year, _month.month, day)));
+    }
+
+    return Column(
+      children: [
+        Row(
+          children: [
+            for (final label in const ['월', '화', '수', '목', '금', '토', '일'])
+              Expanded(
+                child: Center(
+                  child: Text(
+                    label,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: label == '일'
+                          ? theme.colorScheme.error
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        GridView.count(
+          crossAxisCount: 7,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          childAspectRatio: 0.78,
+          children: cells,
+        ),
+      ],
+    );
+  }
+
+  Widget _dayCell(ThemeData theme, DateTime day) {
+    final isSelected = day == DateTime.utc(_selected.year, _selected.month, _selected.day);
+    final isToday = day == DateTime.utc(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+    final payday = _paydayOn(day);
+    final events = _eventsOn(day);
+    final isSunday = day.weekday == 7;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => setState(() => _selected = day),
+      child: Container(
+        margin: const EdgeInsets.all(2),
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          color: isSelected ? theme.colorScheme.primaryContainer : null,
+          border: isToday
+              ? Border.all(color: theme.colorScheme.primary, width: 1.4)
+              : null,
+        ),
+        child: Column(
+          children: [
+            Text(
+              '${day.day}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: isSelected ? FontWeight.bold : null,
+                color: isSunday ? theme.colorScheme.error : null,
+              ),
+            ),
+            if (payday != null)
+              Text(
+                '₩',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            const Spacer(),
+            Wrap(
+              spacing: 2,
+              children: [
+                for (final event in events.take(3))
+                  Container(
+                    width: 5,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: _kindColor(theme, event.kind),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _payCard(ThemeData theme, Payday payday) {
+    return Card(
+      color: theme.colorScheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Icon(Icons.payments_outlined, color: theme.colorScheme.onPrimaryContainer),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${payday.date.month}월 10일 월급',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: theme.colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                  Text(
+                    formatWon(payday.amount),
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      color: theme.colorScheme.onPrimaryContainer,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Text(
+              '${payday.rank.label} · ${payday.serviceMonth}개월 차',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onPrimaryContainer,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _eventTile(ThemeData theme, CalendarEvent event) {
+    return Card(
+      child: ListTile(
+        leading: Icon(_kindIcon(event.kind), color: _kindColor(theme, event.kind)),
+        title: Text(event.title),
+        subtitle: Text(
+          [
+            event.kind.label,
+            event.periodLabel,
+            if (event.memo != null && event.memo!.isNotEmpty) event.memo!,
+          ].join(' · '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing: PopupMenuButton<String>(
+          onSelected: (value) {
+            if (value == 'edit') {
+              _openEditor(existing: event);
+            } else if (value == 'delete') {
+              _delete(event);
+            }
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'edit', child: Text('수정')),
+            PopupMenuItem(value: 'delete', child: Text('삭제')),
+          ],
+        ),
+        onTap: () => _openEditor(existing: event),
+      ),
+    );
+  }
+
+  static IconData _kindIcon(EventKind kind) => switch (kind) {
+        EventKind.leave => Icons.beach_access_outlined,
+        EventKind.schedule => Icons.event_available_outlined,
+        EventKind.duty => Icons.shield_outlined,
+        EventKind.etc => Icons.bookmark_outline,
+      };
+
+  static Color _kindColor(ThemeData theme, EventKind kind) => switch (kind) {
+        EventKind.leave => theme.colorScheme.primary,
+        EventKind.schedule => theme.colorScheme.tertiary,
+        EventKind.duty => theme.colorScheme.secondary,
+        EventKind.etc => theme.colorScheme.outline,
+      };
+}
+
+/// 일정 추가/수정 시트.
+class _EventEditor extends StatefulWidget {
+  const _EventEditor({required this.api, this.event, required this.initialDate});
+
+  final ApiClient api;
+  final CalendarEvent? event;
+  final DateTime initialDate;
+
+  @override
+  State<_EventEditor> createState() => _EventEditorState();
+}
+
+class _EventEditorState extends State<_EventEditor> {
+  late final TextEditingController _title;
+  late final TextEditingController _memo;
+  late EventKind _kind;
+  late DateTime _start;
+  DateTime? _end;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final event = widget.event;
+    _title = TextEditingController(text: event?.title ?? '');
+    _memo = TextEditingController(text: event?.memo ?? '');
+    _kind = event?.kind ?? EventKind.leave;
+    _start = event?.startDate ?? widget.initialDate;
+    _end = event?.endDate;
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _memo.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDate({required bool isStart}) async {
+    final initial = isStart ? _start : (_end ?? _start);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      helpText: isStart ? '시작일' : '종료일',
+    );
+    if (picked == null) {
+      return;
+    }
+    final date = DateTime.utc(picked.year, picked.month, picked.day);
+    setState(() {
+      if (isStart) {
+        _start = date;
+        if (_end != null && _end!.isBefore(date)) {
+          _end = date;
+        }
+      } else {
+        _end = date;
+      }
+    });
+  }
+
+  Future<void> _save() async {
+    final title = _title.text.trim();
+    if (title.isEmpty) {
+      setState(() => _error = '제목을 입력해 주세요.');
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      final event = widget.event;
+      if (event == null) {
+        await widget.api.createEvent(
+          kind: _kind,
+          title: title,
+          startDate: _start,
+          endDate: _end,
+          memo: _memo.text.trim().isEmpty ? null : _memo.text.trim(),
+        );
+      } else {
+        await widget.api.updateEvent(
+          event.id,
+          kind: _kind,
+          title: title,
+          startDate: _start,
+          clearEndDate: _end == null,
+          endDate: _end,
+          clearMemo: _memo.text.trim().isEmpty,
+          memo: _memo.text.trim().isEmpty ? null : _memo.text.trim(),
+        );
+      }
+      if (!mounted) {
+        return;
+      }
+      Navigator.of(context).pop(true);
+    } on ApiException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _error = error.message;
+        _saving = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottomInset),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            widget.event == null ? '일정 추가' : '일정 수정',
+            style: theme.textTheme.titleLarge,
+          ),
+          const SizedBox(height: 16),
+          SegmentedButton<EventKind>(
+            segments: [
+              for (final kind in EventKind.values)
+                ButtonSegment(value: kind, label: Text(kind.label)),
+            ],
+            selected: {_kind},
+            onSelectionChanged: (selection) => setState(() => _kind = selection.first),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _title,
+            decoration: const InputDecoration(labelText: '제목', hintText: '예: 포상휴가'),
+            textInputAction: TextInputAction.next,
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _pickDate(isStart: true),
+                  icon: const Icon(Icons.event),
+                  label: Text('시작 ${formatIsoDate(_start)}'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _pickDate(isStart: false),
+                  icon: const Icon(Icons.event_busy),
+                  label: Text(_end == null ? '종료 없음' : '종료 ${formatIsoDate(_end!)}'),
+                ),
+              ),
+            ],
+          ),
+          if (_end != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => setState(() => _end = null),
+                child: const Text('종료일 지우기'),
+              ),
+            ),
+          const SizedBox(height: 4),
+          TextField(
+            controller: _memo,
+            decoration: const InputDecoration(labelText: '메모 (선택)'),
+            maxLines: 2,
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+          ],
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _saving ? null : _save,
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            child: _saving
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                : Text(widget.event == null ? '추가' : '저장'),
+          ),
+        ],
+      ),
+    );
+  }
+}

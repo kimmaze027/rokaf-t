@@ -6,7 +6,8 @@
 
 - 기능 명세서: [`docs/SPEC.md`](./docs/SPEC.md)
 - Android 앱(Flutter): [`app/`](./app) — 로그인·이메일 인증, 기수 온보딩(확인/수동 수정), D-Day 대시보드
-- 백엔드(Bun + SQLite): [`server/`](./server) — 인증/프로필 API, 이메일 인증 코드, `classes.json` ETag 배포
+- 앱 기능: 로그인·이메일 인증, 기수 온보딩, D-Day 대시보드, 캘린더(휴가·일정), 매월 10일 월급일·계급별 봉급 표시
+- 백엔드(Bun + SQLite): [`server/`](./server) — 인증/프로필/일정/월급 API, 이메일 인증 코드, `classes.json` ETag 배포
 - 기수 데이터: `data/classes.json` (현재 병무청 공식 자료로 검증된 887~898기)
 
 ```bash

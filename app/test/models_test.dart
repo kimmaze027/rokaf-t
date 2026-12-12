@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rokaf_t/src/models.dart';
 
 void main() {
+  payTests();
   group('전역일 공식 (§4.1)', () {
     test('add_months(입영일, 21) - 1일', () {
       final cases = <String, String>{
@@ -51,5 +52,48 @@ void main() {
     expect(data.lookup(889)?.confirmed, true);
     expect(data.lookup(889)?.dischargeDate, DateTime.utc(2028, 12, 14));
     expect(data.lookup(890), isNull);
+  });
+}
+
+void payTests() {
+  test('계급 진급 시기 (§32 최저복무기간)', () {
+    expect(MilitaryRank.forServiceMonth(1).label, '이병');
+    expect(MilitaryRank.forServiceMonth(2).label, '이병');
+    expect(MilitaryRank.forServiceMonth(3).label, '일병');
+    expect(MilitaryRank.forServiceMonth(8).label, '일병');
+    expect(MilitaryRank.forServiceMonth(9).label, '상병');
+    expect(MilitaryRank.forServiceMonth(14).label, '상병');
+    expect(MilitaryRank.forServiceMonth(15).label, '병장');
+    expect(MilitaryRank.forServiceMonth(21).label, '병장');
+  });
+
+  test('계급별 기본봉급', () {
+    expect(MilitaryRank.private_.monthlyPay, 750000);
+    expect(MilitaryRank.privateFirstClass_.monthlyPay, 900000);
+    expect(MilitaryRank.corporal_.monthlyPay, 1200000);
+    expect(MilitaryRank.sergeant_.monthlyPay, 1500000);
+  });
+
+  test('금액 표기', () {
+    expect(formatWon(750000), '750,000원');
+    expect(formatWon(1500000), '1,500,000원');
+    expect(formatWon(0), '0원');
+  });
+
+  test('일정 기간 포함 여부', () {
+    final event = CalendarEvent(
+      id: 'e1',
+      kind: EventKind.leave,
+      title: '포상휴가',
+      startDate: DateTime.utc(2027, 4, 1),
+      endDate: DateTime.utc(2027, 4, 5),
+      memo: null,
+    );
+    expect(event.covers(DateTime.utc(2027, 4, 1)), isTrue);
+    expect(event.covers(DateTime.utc(2027, 4, 4)), isTrue);
+    expect(event.covers(DateTime.utc(2027, 4, 5)), isTrue);
+    expect(event.covers(DateTime.utc(2027, 4, 6)), isFalse);
+    expect(event.covers(DateTime.utc(2027, 3, 31)), isFalse);
+    expect(event.periodLabel, '2027년 4월 1일 (목) ~ 2027년 4월 5일 (월)');
   });
 }

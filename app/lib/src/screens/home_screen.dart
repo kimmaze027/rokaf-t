@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models.dart';
 import '../session.dart';
+import 'calendar_screen.dart';
 import 'settings_screen.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -77,6 +78,13 @@ class HomeScreen extends StatelessWidget {
             title: Text(profile.generation == null ? '공군 기수' : '공군 ${profile.generation}기'),
             actions: [
               IconButton(
+                tooltip: '캘린더',
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => CalendarScreen(session: session),
+                )),
+                icon: const Icon(Icons.calendar_month_outlined),
+              ),
+              IconButton(
                 tooltip: '최신 일정 확인',
                 onPressed: () => _refresh(context),
                 icon: const Icon(Icons.sync),
@@ -133,7 +141,19 @@ class HomeScreen extends StatelessWidget {
                   '직접 수정한 일정입니다. 공식 일정이 갱신되어도 자동으로 덮어쓰지 않습니다.',
                 ),
               ],
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.calendar_month_outlined),
+                  title: const Text('캘린더'),
+                  subtitle: const Text('휴가·일정 기록과 매월 10일 월급일 확인'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => CalendarScreen(session: session),
+                  )),
+                ),
+              ),
+              const SizedBox(height: 16),
               Text(
                 session.classes == null
                     ? '기수 데이터를 불러오는 중입니다.'

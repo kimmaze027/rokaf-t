@@ -46,6 +46,11 @@ bun run src/index.ts
 | `GET` | `/v1/me` | 내 프로필 |
 | `PATCH` | `/v1/me` | 기수·일정·온보딩 상태 수정 |
 | `DELETE` | `/v1/me` | 계정 삭제 |
+| `GET` | `/v1/events?from=&to=` | 기간과 겹치는 일정 목록 (`YYYY-MM-DD`, 선택) |
+| `POST` | `/v1/events` | 일정 생성 (`kind`: `leave`/`schedule`/`duty`/`etc`) |
+| `PATCH` | `/v1/events/:id` | 일정 수정 (부분 필드, `endDate: null`로 종료일 해제) |
+| `DELETE` | `/v1/events/:id` | 일정 삭제 |
+| `GET` | `/v1/pay` | 입영일·전역일 기준 월급일 목록(매월 10일, 계급·기본봉급) |
 
 인증은 `Authorization: Bearer <accessToken>` 헤더를 사용합니다. Access 토큰 24시간, 리프레시 토큰 30일이며 리프레시 시 기존 토큰은 폐기됩니다.
 
