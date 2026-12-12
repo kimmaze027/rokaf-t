@@ -9,12 +9,13 @@ cd server
 bun run src/index.ts
 ```
 
-기본 바인딩은 `0.0.0.0:8788`이므로 Tailscale IP(`100.67.145.75`)로 접속할 수 있습니다.
+기본 바인딩은 `127.0.0.1:8788`(루프백)입니다. 공개 주소는 Cloudflare Tunnel(`kimmiro`)을 통해
+`https://rokaf-api.kimmiro.com` → `http://localhost:8788`로 연결됩니다(터널 설정: `~/.cloudflared/config.yml`).
 
 | 환경 변수 | 기본값 | 설명 |
 | --- | --- | --- |
 | `PORT` | `8788` | 수신 포트 |
-| `HOST` | `0.0.0.0` | 바인딩 주소 |
+| `HOST` | `127.0.0.1` | 바인딩 주소 |
 | `DB_PATH` | `server/data/rokaf.db` | SQLite 파일 |
 | `CLASSES_PATH` | `data/classes.json` | 배포할 기수 데이터 |
 | `REQUIRE_EMAIL_VERIFICATION` | `true` | 이메일 소유 확인 요구 |

@@ -7,10 +7,10 @@ import 'src/screens/onboarding_screen.dart';
 import 'src/screens/root_shell.dart';
 import 'src/session.dart';
 
-/// Tailscale IP로 배포된 백엔드. 빌드 시 `--dart-define=API_BASE=...`로 교체할 수 있다.
+/// Cloudflare Tunnel로 공개된 백엔드(HTTPS). 빌드 시 `--dart-define=API_BASE=...`로 교체할 수 있다.
 const String kApiBase = String.fromEnvironment(
   'API_BASE',
-  defaultValue: 'http://100.67.145.75:8788',
+  defaultValue: 'https://rokaf-api.kimmiro.com',
 );
 
 /// 카카오 네이티브 앱 키. 빌드 시 `--dart-define=KAKAO_NATIVE_APP_KEY=...`로 주입한다.

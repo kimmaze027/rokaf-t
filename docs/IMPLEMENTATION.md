@@ -15,8 +15,11 @@
 
 ## 통신
 
-- 기본 백엔드: `http://100.67.145.75:8788` (Tailscale IP, HTTP)
-- Android는 `network_security_config.xml`로 Tailscale IP·에뮬레이터 루프백(10.0.2.2)만 cleartext 예외
+- 기본 백엔드: `https://rokaf-api.kimmiro.com` (Cloudflare Tunnel `kimmiro` → `127.0.0.1:8788`, 서버는 루프백에만 바인딩)
+- 로컬 개발은 `--dart-define=API_BASE=http://<host>:8788`로 교체하고, Android는
+  `network_security_config.xml`로 에뮬레이터 루프백(10.0.2.2)만 cleartext 예외로 둔다.
+- 공개 주소: Cloudflare Tunnel `kimmiro`(`~/.cloudflared/config.yml`)가
+  `https://rokaf-api.kimmiro.com` → `http://127.0.0.1:8788`로 연결한다. 서버는 루프백에만 바인딩한다.
 - 인증: 이메일 가입/인증/로그인, Access 24h + Refresh 30d 토큰 회전
 - 데이터: 앱 번들 → 기기 캐시 → `ETag` 조건부 동기화(304 시 무전송 갱신 없음)
 

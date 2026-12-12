@@ -11,7 +11,7 @@
 - 기수 데이터: `data/classes.json` (현재 병무청 공식 자료로 검증된 887~898기)
 
 ```bash
-# 백엔드 (Tailscale IP 100.67.145.75:8788 바인딩)
+# 백엔드 (127.0.0.1:8788 바인딩, https://rokaf-api.kimmiro.com 으로 공개)
 cd server && bun run src/index.ts
 
 # 서버 테스트
@@ -25,8 +25,8 @@ python3 scripts/generate_classes.py
 python3 scripts/sync_app_assets.py
 ```
 
-앱은 기본적으로 `http://100.67.145.75:8788`과 통신한다. 다른 주소는
-`--dart-define=API_BASE=http://<host>:8788`로 교체한다.
+앱은 기본적으로 `https://rokaf-api.kimmiro.com`(Cloudflare Tunnel)과 통신한다. 다른 주소는
+`--dart-define=API_BASE=https://...`로 교체한다.
 
 ## Configuration
 
