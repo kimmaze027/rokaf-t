@@ -1,4 +1,6 @@
 /** 서버 엔트리포인트. Tailscale IP 등 외부 인터페이스에서 접속 가능하도록 바인딩한다. */
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 import { createApp } from "./app";
 import { createMailerFromEnv } from "./mailer";
 import { Store } from "./store";
@@ -16,6 +18,7 @@ const googleClientIds = (process.env.GOOGLE_CLIENT_IDS ?? "")
   .filter(Boolean);
 const kakaoAppId = process.env.KAKAO_APP_ID?.trim() || undefined;
 
+mkdirSync(dirname(dbPath), { recursive: true });
 const store = new Store(dbPath);
 const app = createApp({
   store,
