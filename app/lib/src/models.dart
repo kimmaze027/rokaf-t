@@ -81,6 +81,17 @@ class ClassesData {
 
   GenerationInfo? lookup(int generation) => generations[generation];
 
+  /// 데이터에 포함된 가장 오래된 기수. 비어 있으면 null.
+  int? get earliestGeneration {
+    int? min;
+    for (final key in generations.keys) {
+      if (min == null || key < min) {
+        min = key;
+      }
+    }
+    return min;
+  }
+
   factory ClassesData.fromJson(Map<String, dynamic> json) {
     final raw = json['generations'] as Map<String, dynamic>;
     return ClassesData(

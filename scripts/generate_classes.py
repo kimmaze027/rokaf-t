@@ -22,6 +22,18 @@ OUT = ROOT / "data" / "classes.json"
 # (기수, 회차, 입영일, 수료일, confirmed, source, sourcePostId)
 # docs/SPEC.md §8 표(2026-11-29 병무청 공식 자료 확인)와 동일하다.
 VERIFIED = [
+    (875, "25-10", "2026-01-19", None, False, "mma_annual_pdf", "1520539"),
+    (876, "25-11", "2026-02-23", None, False, "mma_annual_pdf", "1520539"),
+    (877, "25-12", "2026-03-23", None, False, "mma_annual_pdf", "1520539"),
+    (878, "26-1", "2026-04-20", None, False, "mma_annual_pdf", "1520539"),
+    (879, "26-2", "2026-05-18", None, False, "mma_annual_pdf", "1520539"),
+    (880, "26-3", "2026-06-22", None, False, "mma_annual_pdf", "1520539"),
+    (881, "26-4", "2026-07-27", None, False, "mma_annual_pdf", "1520539"),
+    (882, "26-5", "2026-08-31", None, False, "mma_annual_pdf", "1520539"),
+    (883, "26-6", "2026-09-28", None, False, "mma_annual_pdf", "1520539"),
+    (884, "26-7", "2026-10-26", None, False, "mma_annual_pdf", "1520539"),
+    (885, "26-8", "2026-11-23", None, False, "mma_annual_pdf", "1520539"),
+    (886, "26-9", "2026-12-21", None, False, "mma_annual_pdf", "1520539"),
     (887, "26-10", "2027-01-18", "2027-02-19", True, "mma_monthly_html", "1523119"),
     (888, "26-11", "2027-02-15", "2027-03-19", True, "mma_monthly_html", "1523119"),
     (889, "26-12", "2027-03-15", "2027-04-16", True, "mma_monthly_html", "1523542"),
@@ -70,13 +82,13 @@ def build() -> dict:
     generations: dict[str, dict] = {}
     for gen, rnd, enlist_s, grad_s, confirmed, source, post in VERIFIED:
         enlist = dt.date.fromisoformat(enlist_s)
-        grad = dt.date.fromisoformat(grad_s)
+        grad = dt.date.fromisoformat(grad_s) if grad_s else None
         discharge = discharge_date(enlist)
         generations[str(gen)] = {
             "generation": gen,
             "round": rnd,
             "enlistDate": enlist.isoformat(),
-            "graduationDate": grad.isoformat(),
+            "graduationDate": grad.isoformat() if grad else None,
             "dischargeDate": discharge.isoformat(),
             "confirmed": confirmed,
             "source": source,

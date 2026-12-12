@@ -29,7 +29,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   DateTime? _graduationDate;
   DateTime? _dischargeDate;
   DateTime? _suggestedDischarge;
-  bool _searched = false;
   bool _saving = false;
   String? _error;
 
@@ -65,22 +64,27 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (generation == null) {
       setState(() {
         _error = '기수는 1~9999 사이 숫자로 입력해 주세요.';
-        _searched = false;
       });
       return;
     }
     final info = widget.session.lookupGeneration(generation);
+    final data = widget.session.classes;
+    final range = data == null || data.earliestGeneration == null
+        ? null
+        : '${data.earliestGeneration}~${data.latestGeneration}기';
     setState(() {
-      _error = null;
-      _searched = true;
       _generation = generation;
       _found = info;
       if (info != null) {
+        _error = null;
         _enlistDate = info.enlistDate;
         _graduationDate = info.graduationDate;
         _dischargeDate = info.dischargeDate;
         _suggestedDischarge = info.dischargeDate;
       } else {
+        _error = range == null
+            ? '기수 데이터를 아직 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.'
+            : '$generation기 데이터가 없습니다. 현재 $range까지 제공하니, 아래에 입영일·전역일을 직접 입력해 주세요.';
         _enlistDate = null;
         _graduationDate = null;
         _dischargeDate = null;
@@ -232,11 +236,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
         child: const Text('기수 조회'),
       ),
-      if (_searched && _found == null) ...[
-        const SizedBox(height: 16),
+      if (widget.session.classes?.earliestGeneration != null) ...[
+        const SizedBox(height: 12),
         Text(
-          '병무청 일정에 아직 등록되지 않은 기수입니다. 입영일·전역일을 직접 입력해 주세요.',
-          style: theme.textTheme.bodyMedium,
+          '현재 ${widget.session.classes!.earliestGeneration}~${widget.session.classes!.latestGeneration}기 데이터를 제공합니다.',
+          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
       ],
     ];
@@ -288,7 +292,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             : () => setState(() {
                   _step = 1;
                   _found = null;
-                  _searched = false;
                 }),
         child: const Text('기수 다시 입력'),
       ),
@@ -338,7 +341,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ? null
               : () => setState(() {
                     _step = 1;
-                    _searched = false;
                   }),
           child: const Text('기수 다시 입력'),
         ),
