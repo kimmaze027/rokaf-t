@@ -1,7 +1,16 @@
 /** HTTP API: 인증(이메일/소셜), 프로필 온보딩, classes.json 배포. */
 import { readFileSync } from "node:fs";
 import type { Mailer } from "./mailer";
-import { Store, toProfile, type AuthProvider, type Profile } from "./store";
+import { RANK_PAY, buildPaySchedule } from "./pay";
+import {
+  EVENT_KINDS,
+  Store,
+  toEvent,
+  toProfile,
+  type AuthProvider,
+  type EventKind,
+  type Profile,
+} from "./store";
 import {
   ApiError,
   errorResponse,
@@ -198,6 +207,26 @@ export function createApp(options: AppOptions): AppApi {
       return handleAuth(req, path, method);
     }
 
+    if (path === "/v1/events" || path.startsWith("/v1/events/")) {
+      return handleEvents(req, path, method, url);
+    }
+
+    if (method === "GET" && path === "/v1/pay") {
+      const user = requireUser(req);
+      if (!user.enlist_date || !user.discharge_date) {
+        throw new ApiError(
+          409,
+          "PROFILE_INCOMPLETE",
+          "온보딩에서 입영일·전역일을 먼저 설정해 주세요.",
+        );
+      }
+      return jsonResponse({
+        paydays: buildPaySchedule(user.enlist_date, user.discharge_date),
+        rankPay: RANK_PAY,
+        note: "기본봉급 기준입니다. 수당·공제에 따라 실수령액은 달라집니다.",
+      });
+    }
+
     if (path === "/v1/me") {
       if (method === "GET") {
         const user = requireUser(req);
@@ -214,6 +243,117 @@ export function createApp(options: AppOptions): AppApi {
     }
 
     throw new ApiError(404, "NOT_FOUND", "요청한 경로를 찾을 수 없습니다.");
+  }
+
+  async function handleEvents(
+    req: Request,
+    path: string,
+    method: string,
+    url: URL,
+  ): Promise<Response> {
+    const user = requireUser(req);
+
+    if (path === "/v1/events") {
+      if (method === "GET") {
+        const from = url.searchParams.get("from") ?? undefined;
+        const to = url.searchParams.get("to") ?? undefined;
+        if ((from && !isIsoDate(from)) || (to && !isIsoDate(to))) {
+          throw new ApiError(422, "INVALID_DATE_RANGE", "from/to는 YYYY-MM-DD 형식이어야 합니다.");
+        }
+        return jsonResponse({ events: store.listEvents(user.id, from, to).map(toEvent) });
+      }
+      if (method === "POST") {
+        const body = await readJson(req);
+        const startDate = readEventDate(body.startDate, "startDate");
+        const endDate =
+          body.endDate === null || body.endDate === undefined
+            ? null
+            : readEventDate(body.endDate, "endDate");
+        if (endDate !== null && endDate < startDate) {
+          throw new ApiError(422, "INVALID_DATE_RANGE", "종료일은 시작일보다 빠를 수 없습니다.");
+        }
+        const row = store.createEvent({
+          id: newId(),
+          userId: user.id,
+          kind: readEventKind(body.kind),
+          title: readEventTitle(body.title),
+          startDate,
+          endDate,
+          memo: readEventMemo(body.memo),
+        });
+        return jsonResponse({ event: toEvent(row) }, 201);
+      }
+      throw new ApiError(405, "METHOD_NOT_ALLOWED", "지원하지 않는 메서드입니다.");
+    }
+
+    const id = path.slice("/v1/events/".length);
+    if (!id || id.includes("/")) {
+      throw new ApiError(404, "NOT_FOUND", "요청한 경로를 찾을 수 없습니다.");
+    }
+    const existing = store.eventById(user.id, id);
+    if (!existing) {
+      throw new ApiError(404, "EVENT_NOT_FOUND", "일정을 찾을 수 없습니다.");
+    }
+
+    if (method === "PATCH") {
+      const body = await readJson(req);
+      const fields: Parameters<typeof store.updateEvent>[2] = {};
+      if ("kind" in body) fields.kind = readEventKind(body.kind);
+      if ("title" in body) fields.title = readEventTitle(body.title);
+      if ("startDate" in body) fields.start_date = readEventDate(body.startDate, "startDate");
+      if ("endDate" in body)
+        fields.end_date = body.endDate === null ? null : readEventDate(body.endDate, "endDate");
+      if ("memo" in body) fields.memo = readEventMemo(body.memo);
+
+      const start = fields.start_date ?? existing.start_date;
+      const end = "end_date" in fields ? fields.end_date : existing.end_date;
+      if (end !== null && end < start) {
+        throw new ApiError(422, "INVALID_DATE_RANGE", "종료일은 시작일보다 빠를 수 없습니다.");
+      }
+      const updated = store.updateEvent(user.id, id, fields);
+      return jsonResponse({ event: toEvent(updated!) });
+    }
+
+    if (method === "DELETE") {
+      store.deleteEvent(user.id, id);
+      return new Response(null, { status: 204 });
+    }
+
+    throw new ApiError(405, "METHOD_NOT_ALLOWED", "지원하지 않는 메서드입니다.");
+  }
+
+  function readEventKind(value: unknown): EventKind {
+    if (typeof value === "string" && (EVENT_KINDS as string[]).includes(value)) {
+      return value as EventKind;
+    }
+    throw new ApiError(422, "INVALID_KIND", "종류는 leave, schedule, duty, etc 중 하나여야 합니다.");
+  }
+
+  function readEventTitle(value: unknown): string {
+    if (typeof value === "string") {
+      const title = value.trim();
+      if (title.length >= 1 && title.length <= 80) {
+        return title;
+      }
+    }
+    throw new ApiError(422, "INVALID_TITLE", "제목은 1~80자여야 합니다.");
+  }
+
+  function readEventDate(value: unknown, field: string): string {
+    if (isIsoDate(value)) {
+      return value;
+    }
+    throw new ApiError(422, "INVALID_DATE", `${field}는 YYYY-MM-DD 형식이어야 합니다.`);
+  }
+
+  function readEventMemo(value: unknown): string | null {
+    if (value === null || value === undefined) {
+      return null;
+    }
+    if (typeof value === "string" && value.length <= 500) {
+      return value.trim() || null;
+    }
+    throw new ApiError(422, "INVALID_MEMO", "메모는 500자 이하여야 합니다.");
   }
 
   async function handleAuth(

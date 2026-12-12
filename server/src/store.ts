@@ -4,6 +4,46 @@ import { nowIso, sha256 } from "./util";
 
 export type AuthProvider = "google" | "naver" | "kakao" | "apple" | "email";
 
+export type EventKind = "leave" | "schedule" | "duty" | "etc";
+
+export const EVENT_KINDS: EventKind[] = ["leave", "schedule", "duty", "etc"];
+
+export interface EventRow {
+  id: string;
+  user_id: string;
+  kind: EventKind;
+  title: string;
+  start_date: string;
+  end_date: string | null;
+  memo: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CalendarEvent {
+  id: string;
+  kind: EventKind;
+  title: string;
+  startDate: string;
+  endDate: string | null;
+  memo: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function toEvent(row: EventRow): CalendarEvent {
+  return {
+    id: row.id,
+    kind: row.kind,
+    title: row.title,
+    startDate: row.start_date,
+    endDate: row.end_date,
+    memo: row.memo,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 export interface UserRow {
   id: string;
   auth_provider: AuthProvider;
@@ -92,6 +132,18 @@ CREATE TABLE IF NOT EXISTS email_codes (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_email_codes_user ON email_codes (user_id, purpose);
+CREATE TABLE IF NOT EXISTS events (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('leave', 'schedule', 'duty', 'etc')),
+  title TEXT NOT NULL,
+  start_date TEXT NOT NULL,
+  end_date TEXT,
+  memo TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_events_user_start ON events (user_id, start_date);
 `;
 
 export class Store {
@@ -299,5 +351,87 @@ export class Store {
 
   consumeCode(id: number): void {
     this.db.query("UPDATE email_codes SET consumed = 1 WHERE id = ?").run(id);
+  }
+
+  listEvents(userId: string, from?: string, to?: string): EventRow[] {
+    const clauses = ["user_id = ?"];
+    const params: string[] = [userId];
+    if (to) {
+      clauses.push("start_date <= ?");
+      params.push(to);
+    }
+    if (from) {
+      clauses.push("COALESCE(end_date, start_date) >= ?");
+      params.push(from);
+    }
+    return this.db
+      .query<EventRow, string[]>(
+        `SELECT * FROM events WHERE ${clauses.join(" AND ")} ORDER BY start_date, id`,
+      )
+      .all(...(params as never[]));
+  }
+
+  eventById(userId: string, id: string): EventRow | null {
+    return this.db
+      .query<EventRow, [string, string]>("SELECT * FROM events WHERE id = ? AND user_id = ?")
+      .get(id, userId);
+  }
+
+  createEvent(input: {
+    id: string;
+    userId: string;
+    kind: EventKind;
+    title: string;
+    startDate: string;
+    endDate: string | null;
+    memo: string | null;
+  }): EventRow {
+    const ts = nowIso();
+    this.db
+      .query(
+        `INSERT INTO events (id, user_id, kind, title, start_date, end_date, memo, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        input.id,
+        input.userId,
+        input.kind,
+        input.title,
+        input.startDate,
+        input.endDate,
+        input.memo,
+        ts,
+        ts,
+      );
+    return this.eventById(input.userId, input.id)!;
+  }
+
+  updateEvent(
+    userId: string,
+    id: string,
+    fields: Partial<{
+      kind: EventKind;
+      title: string;
+      start_date: string;
+      end_date: string | null;
+      memo: string | null;
+    }>,
+  ): EventRow | null {
+    const columns = Object.keys(fields);
+    if (columns.length > 0) {
+      const assignments = columns.map((c) => `${c} = ?`).join(", ");
+      const values = columns.map((c) => (fields as Record<string, unknown>)[c]);
+      this.db
+        .query(`UPDATE events SET ${assignments}, updated_at = ? WHERE id = ? AND user_id = ?`)
+        .run(...(values as never[]), nowIso(), id, userId);
+    }
+    return this.eventById(userId, id);
+  }
+
+  deleteEvent(userId: string, id: string): boolean {
+    const result = this.db
+      .query("DELETE FROM events WHERE id = ? AND user_id = ?")
+      .run(id, userId);
+    return result.changes > 0;
   }
 }

@@ -185,3 +185,124 @@ class ProviderAvailability {
     emailDelivery: 'log',
   );
 }
+
+/// 병 계급과 2026년 병 봉급표(기본봉급).
+enum MilitaryRank {
+  private_('이병', 750000),
+  privateFirstClass_('일병', 900000),
+  corporal_('상병', 1200000),
+  sergeant_('병장', 1500000);
+
+  const MilitaryRank(this.label, this.monthlyPay);
+
+  final String label;
+  final int monthlyPay;
+
+  /// 복무 n개월 차(1부터). 군인사법 시행규칙 제32조 최저복무기간 기준.
+  static MilitaryRank forServiceMonth(int month) {
+    if (month <= 2) {
+      return MilitaryRank.private_;
+    }
+    if (month <= 8) {
+      return MilitaryRank.privateFirstClass_;
+    }
+    if (month <= 14) {
+      return MilitaryRank.corporal_;
+    }
+    return MilitaryRank.sergeant_;
+  }
+
+  static MilitaryRank byLabel(String label) =>
+      MilitaryRank.values.firstWhere((rank) => rank.label == label);
+}
+
+/// 월급일 한 건. 서버가 입영일·전역일로 계산해 내려준다.
+class Payday {
+  const Payday({
+    required this.date,
+    required this.serviceMonth,
+    required this.rank,
+    required this.amount,
+  });
+
+  final DateTime date;
+  final int serviceMonth;
+  final MilitaryRank rank;
+  final int amount;
+
+  factory Payday.fromJson(Map<String, dynamic> json) => Payday(
+        date: parseIsoDate(json['date'] as String),
+        serviceMonth: json['serviceMonth'] as int,
+        rank: MilitaryRank.byLabel(json['rank'] as String),
+        amount: json['amount'] as int,
+      );
+}
+
+/// 캘린더 일정 종류.
+enum EventKind {
+  leave('leave', '휴가'),
+  schedule('schedule', '일정'),
+  duty('duty', '당직·근무'),
+  etc('etc', '기타');
+
+  const EventKind(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  static EventKind fromValue(String value) =>
+      EventKind.values.firstWhere((kind) => kind.value == value, orElse: () => EventKind.etc);
+}
+
+class CalendarEvent {
+  const CalendarEvent({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.startDate,
+    required this.endDate,
+    required this.memo,
+  });
+
+  final String id;
+  final EventKind kind;
+  final String title;
+  final DateTime startDate;
+  final DateTime? endDate;
+  final String? memo;
+
+  factory CalendarEvent.fromJson(Map<String, dynamic> json) => CalendarEvent(
+        id: json['id'] as String,
+        kind: EventKind.fromValue(json['kind'] as String),
+        title: json['title'] as String,
+        startDate: parseIsoDate(json['startDate'] as String),
+        endDate: json['endDate'] == null ? null : parseIsoDate(json['endDate'] as String),
+        memo: json['memo'] as String?,
+      );
+
+  /// [day]이 이 일정에 포함되는지.
+  bool covers(DateTime day) {
+    final end = endDate ?? startDate;
+    return !day.isBefore(startDate) && !day.isAfter(end);
+  }
+
+  String get periodLabel {
+    if (endDate == null || endDate == startDate) {
+      return formatKoreanDate(startDate);
+    }
+    return '${formatKoreanDate(startDate)} ~ ${formatKoreanDate(endDate!)}';
+  }
+}
+
+/// 원 단위 금액을 `1,500,000원` 형태로.
+String formatWon(int amount) {
+  final digits = amount.abs().toString();
+  final buffer = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) {
+      buffer.write(',');
+    }
+    buffer.write(digits[i]);
+  }
+  return '${amount < 0 ? '-' : ''}$buffer원';
+}

@@ -253,6 +253,76 @@ class ApiClient {
     }
   }
 
+  Future<List<CalendarEvent>> listEvents({DateTime? from, DateTime? to}) async {
+    final query = <String, String>{
+      if (from != null) 'from': formatIsoDate(from),
+      if (to != null) 'to': formatIsoDate(to),
+    };
+    final suffix = query.isEmpty
+        ? ''
+        : '?${query.entries.map((e) => '${e.key}=${e.value}').join('&')}';
+    final body = _decode(await _send('GET', '/v1/events$suffix'));
+    return [
+      for (final item in body['events'] as List<dynamic>)
+        CalendarEvent.fromJson(item as Map<String, dynamic>),
+    ];
+  }
+
+  Future<CalendarEvent> createEvent({
+    required EventKind kind,
+    required String title,
+    required DateTime startDate,
+    DateTime? endDate,
+    String? memo,
+  }) async {
+    final body = _decode(await _send('POST', '/v1/events', body: {
+      'kind': kind.value,
+      'title': title,
+      'startDate': formatIsoDate(startDate),
+      'endDate': endDate == null ? null : formatIsoDate(endDate),
+      'memo': memo,
+    }));
+    return CalendarEvent.fromJson(body['event'] as Map<String, dynamic>);
+  }
+
+  Future<CalendarEvent> updateEvent(
+    String id, {
+    EventKind? kind,
+    String? title,
+    DateTime? startDate,
+    DateTime? endDate,
+    bool clearEndDate = false,
+    String? memo,
+    bool clearMemo = false,
+  }) async {
+    final body = _decode(await _send('PATCH', '/v1/events/$id', body: {
+      if (kind != null) 'kind': kind.value,
+      if (title != null) 'title': title,
+      if (startDate != null) 'startDate': formatIsoDate(startDate),
+      if (clearEndDate) 'endDate': null,
+      if (endDate != null) 'endDate': formatIsoDate(endDate),
+      if (clearMemo) 'memo': null,
+      if (memo != null) 'memo': memo,
+    }));
+    return CalendarEvent.fromJson(body['event'] as Map<String, dynamic>);
+  }
+
+  Future<void> deleteEvent(String id) async {
+    final response = await _send('DELETE', '/v1/events/$id');
+    if (response.statusCode >= 400) {
+      _decode(response);
+    }
+  }
+
+  /// 서버가 계산한 월급일 목록. 프로필에 입영일·전역일이 필요하다.
+  Future<List<Payday>> fetchPaydays() async {
+    final body = _decode(await _send('GET', '/v1/pay'));
+    return [
+      for (final item in body['paydays'] as List<dynamic>)
+        Payday.fromJson(item as Map<String, dynamic>),
+    ];
+  }
+
   /// 기기에 캐시된 classes.json. 없으면 앱 번들 에셋을 사용한다.
   Future<ClassesData> loadLocalClasses() async {
     final prefs = await _preferences;
