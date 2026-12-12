@@ -180,7 +180,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
             child: ListView(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
               children: [
                 LinearProgressIndicator(
                   value: _step / 3,
@@ -216,7 +216,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   List<Widget> _stepGeneration(ThemeData theme) {
     return [
-      Text('본인 기수를 입력해 주세요', style: theme.textTheme.headlineSmall),
+      Text('본인 기수를 입력해 주세요', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
       const SizedBox(height: 8),
       Text(
         '“889기”, “ 889 ”처럼 입력해도 숫자만 인식합니다.',
@@ -249,7 +249,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   List<Widget> _stepConfirm(ThemeData theme) {
     final info = _found!;
     return [
-      Text('공군 ${info.generation}기', style: theme.textTheme.headlineSmall),
+      Text('공군 ${info.generation}기', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
       const SizedBox(height: 12),
       Card(
         child: Padding(
@@ -300,7 +300,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   List<Widget> _stepManual(ThemeData theme) {
     return [
-      Text('입영일·전역일 확인', style: theme.textTheme.headlineSmall),
+      Text('입영일·전역일 확인', style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700)),
       const SizedBox(height: 8),
       Text(
         '입영일을 바꾸면 21개월 기준 전역일을 자동으로 제안합니다. 전역일만 따로 수정할 수도 있습니다.',

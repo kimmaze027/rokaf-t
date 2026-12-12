@@ -152,7 +152,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
           children: [
             _monthHeader(theme),
             if (_loading) const Padding(
@@ -172,7 +172,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             const SizedBox(height: 8),
             if (selectedEvents.isEmpty)
               Text(
-                '등록된 일정이 없습니다. 오른쪽 아래 버튼으로 추가할 수 있습니다.',
+                '등록된 일정이 없습니다.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -185,29 +185,43 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 
   Widget _monthHeader(ThemeData theme) {
-    return Row(
-      children: [
-        IconButton(
-          onPressed: () => _changeMonth(-1),
-          icon: const Icon(Icons.chevron_left),
-          tooltip: '이전 달',
-        ),
-        Expanded(
-          child: Center(
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, right: 0, top: 4),
+      child: Row(
+        children: [
+          Expanded(
             child: Text(
               '${_month.year}년 ${_month.month}월',
-              style: theme.textTheme.titleLarge,
+              style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
           ),
-        ),
-        IconButton(
-          onPressed: () => _changeMonth(1),
-          icon: const Icon(Icons.chevron_right),
-          tooltip: '다음 달',
-        ),
-      ],
+          IconButton(
+            tooltip: '오늘',
+            onPressed: () {
+              final today = DateTime.now();
+              setState(() {
+                _month = DateTime.utc(today.year, today.month);
+                _selected = DateTime.utc(today.year, today.month, today.day);
+              });
+              _load();
+            },
+            icon: const Icon(Icons.today_outlined, size: 20),
+          ),
+          IconButton(
+            tooltip: '이전 달',
+            onPressed: () => _changeMonth(-1),
+            icon: const Icon(Icons.chevron_left),
+          ),
+          IconButton(
+            tooltip: '다음 달',
+            onPressed: () => _changeMonth(1),
+            icon: const Icon(Icons.chevron_right),
+          ),
+        ],
+      ),
     );
   }
+
 
   Widget _errorCard(ThemeData theme) {
     return Card(
@@ -260,12 +274,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ),
           ],
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
         GridView.count(
           crossAxisCount: 7,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: 0.78,
+          childAspectRatio: 0.86,
           children: cells,
         ),
       ],
@@ -273,55 +287,80 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 
   Widget _dayCell(ThemeData theme, DateTime day) {
-    final isSelected = day == DateTime.utc(_selected.year, _selected.month, _selected.day);
-    final isToday = day == DateTime.utc(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+    final selectedDay = DateTime.utc(_selected.year, _selected.month, _selected.day);
+    final today = DateTime.now();
+    final isSelected = day == selectedDay;
+    final isToday = day == DateTime.utc(today.year, today.month, today.day);
     final payday = _paydayOn(day);
     final events = _eventsOn(day);
+    final colors = theme.colorScheme;
     final isSunday = day.weekday == 7;
+    final isSaturday = day.weekday == 6;
     return InkWell(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(12),
       onTap: () => setState(() => _selected = day),
-      child: Container(
-        margin: const EdgeInsets.all(2),
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(10),
-          color: isSelected ? theme.colorScheme.primaryContainer : null,
-          border: isToday
-              ? Border.all(color: theme.colorScheme.primary, width: 1.4)
-              : null,
-        ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
         child: Column(
           children: [
-            Text(
-              '${day.day}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: isSelected ? FontWeight.bold : null,
-                color: isSunday ? theme.colorScheme.error : null,
+            Container(
+              width: 30,
+              height: 30,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isSelected ? colors.primary : null,
+                border: isToday && !isSelected
+                    ? Border.all(color: colors.primary, width: 1.2)
+                    : null,
               ),
-            ),
-            if (payday != null)
-              Text(
-                '₩',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.bold,
+              child: Text(
+                '${day.day}',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: isSelected || isToday ? FontWeight.w700 : FontWeight.w500,
+                  color: isSelected
+                      ? colors.onPrimary
+                      : isSunday
+                          ? colors.error
+                          : isSaturday
+                              ? colors.primary
+                              : colors.onSurface,
                 ),
               ),
-            const Spacer(),
-            Wrap(
-              spacing: 2,
-              children: [
-                for (final event in events.take(3))
-                  Container(
-                    width: 5,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: _kindColor(theme, event.kind),
+            ),
+            const SizedBox(height: 2),
+            SizedBox(
+              height: 12,
+              child: payday == null
+                  ? null
+                  : Text(
+                      '급여',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 9,
+                        height: 1.2,
+                        fontWeight: FontWeight.w700,
+                        color: colors.primary,
+                      ),
                     ),
-                  ),
-              ],
+            ),
+            const SizedBox(height: 2),
+            SizedBox(
+              height: 6,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (final event in events.take(3))
+                    Container(
+                      width: 4,
+                      height: 4,
+                      margin: const EdgeInsets.symmetric(horizontal: 1),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: _kindColor(theme, event.kind),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ],
         ),
@@ -330,39 +369,49 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 
   Widget _payCard(ThemeData theme, Payday payday) {
+    final colors = theme.colorScheme;
     return Card(
-      color: theme.colorScheme.primaryContainer,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            Icon(Icons.payments_outlined, color: theme.colorScheme.onPrimaryContainer),
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: colors.primaryContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(Icons.payments_outlined, size: 20, color: colors.onPrimaryContainer),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${payday.date.month}월 10일 월급',
+                    '${payday.date.month}월 10일 월급일',
                     style: theme.textTheme.labelMedium?.copyWith(
-                      color: theme.colorScheme.onPrimaryContainer,
+                      color: colors.onSurfaceVariant,
                     ),
                   ),
+                  const SizedBox(height: 2),
                   Text(
                     formatWon(payday.amount),
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: theme.colorScheme.onPrimaryContainer,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ],
               ),
             ),
-            Text(
-              '${payday.rank.label} · ${payday.serviceMonth}개월 차',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onPrimaryContainer,
-              ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(payday.rank.label, style: theme.textTheme.labelLarge),
+                Text(
+                  '${payday.serviceMonth}개월 차',
+                  style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                ),
+              ],
             ),
           ],
         ),
@@ -544,6 +593,7 @@ class _EventEditorState extends State<_EventEditor> {
           ),
           const SizedBox(height: 16),
           SegmentedButton<EventKind>(
+            showSelectedIcon: false,
             segments: [
               for (final kind in EventKind.values)
                 ButtonSegment(value: kind, label: Text(kind.label)),

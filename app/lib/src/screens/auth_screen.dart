@@ -146,7 +146,7 @@ class _AuthScreenState extends State<AuthScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
             child: ListView(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
               shrinkWrap: true,
               children: [
                 const SizedBox(height: 24),
@@ -164,6 +164,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     ButtonSegment(value: false, label: Text('로그인')),
                     ButtonSegment(value: true, label: Text('회원가입')),
                   ],
+                  showSelectedIcon: false,
                   selected: {_register},
                   onSelectionChanged: (value) => setState(() {
                     _register = value.first;
@@ -207,8 +208,22 @@ class _AuthScreenState extends State<AuthScreen> {
                       : Text(_register ? '인증 코드 받기' : '로그인'),
                 ),
                 const SizedBox(height: 24),
-                Text('소셜 로그인', style: theme.textTheme.labelLarge),
-                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Expanded(child: Divider()),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(
+                        '또는',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const Expanded(child: Divider()),
+                  ],
+                ),
+                const SizedBox(height: 16),
                 if (_socialBusy != null) ...[
                   const SizedBox(height: 8),
                   Row(
