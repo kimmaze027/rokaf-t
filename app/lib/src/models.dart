@@ -1,0 +1,176 @@
+/// 서버 응답 모델과 날짜 계산 유틸.
+library;
+
+DateTime parseIsoDate(String value) => DateTime.parse('${value}T00:00:00Z');
+
+String formatIsoDate(DateTime date) {
+  final y = date.year.toString().padLeft(4, '0');
+  final m = date.month.toString().padLeft(2, '0');
+  final d = date.day.toString().padLeft(2, '0');
+  return '$y-$m-$d';
+}
+
+const List<String> _koreanWeekdays = ['월', '화', '수', '목', '금', '토', '일'];
+
+/// 예: `2027년 3월 15일 (월)`
+String formatKoreanDate(DateTime date) =>
+    '${date.year}년 ${date.month}월 ${date.day}일 (${_koreanWeekdays[date.weekday - 1]})';
+
+/// 달력 월 가산. 목표 월에 같은 일이 없으면 말일로 클램프한다 (명세 §4.1).
+DateTime addMonthsClamped(DateTime date, int months) {
+  final totalMonths = date.year * 12 + (date.month - 1) + months;
+  final year = totalMonths ~/ 12;
+  final month = totalMonths % 12 + 1;
+  final lastDay = DateTime.utc(year, month + 1, 0).day;
+  final day = date.day > lastDay ? lastDay : date.day;
+  return DateTime.utc(year, month, day);
+}
+
+/// 입영일 기준 법정 21개월 전역일 제안값 (add_months(enlist, 21) - 1일).
+DateTime suggestedDischargeDate(DateTime enlistDate) =>
+    addMonthsClamped(enlistDate, 21).subtract(const Duration(days: 1));
+
+class GenerationInfo {
+  const GenerationInfo({
+    required this.generation,
+    required this.round,
+    required this.enlistDate,
+    required this.graduationDate,
+    required this.dischargeDate,
+    required this.confirmed,
+    required this.source,
+    required this.sourcePostId,
+  });
+
+  final int generation;
+  final String? round;
+  final DateTime enlistDate;
+  final DateTime? graduationDate;
+  final DateTime dischargeDate;
+  final bool confirmed;
+  final String source;
+  final String? sourcePostId;
+
+  factory GenerationInfo.fromJson(Map<String, dynamic> json) {
+    final graduation = json['graduationDate'];
+    return GenerationInfo(
+      generation: json['generation'] as int,
+      round: json['round'] as String?,
+      enlistDate: parseIsoDate(json['enlistDate'] as String),
+      graduationDate: graduation == null ? null : parseIsoDate(graduation as String),
+      dischargeDate: parseIsoDate(json['dischargeDate'] as String),
+      confirmed: json['confirmed'] as bool,
+      source: json['source'] as String,
+      sourcePostId: json['sourcePostId'] as String?,
+    );
+  }
+}
+
+class ClassesData {
+  const ClassesData({
+    required this.schemaVersion,
+    required this.updatedAt,
+    required this.latestGeneration,
+    required this.generations,
+  });
+
+  final int schemaVersion;
+  final DateTime updatedAt;
+  final int latestGeneration;
+  final Map<int, GenerationInfo> generations;
+
+  GenerationInfo? lookup(int generation) => generations[generation];
+
+  factory ClassesData.fromJson(Map<String, dynamic> json) {
+    final raw = json['generations'] as Map<String, dynamic>;
+    return ClassesData(
+      schemaVersion: json['schemaVersion'] as int,
+      updatedAt: DateTime.parse(json['updatedAt'] as String),
+      latestGeneration: json['latestGeneration'] as int,
+      generations: {
+        for (final entry in raw.entries)
+          int.parse(entry.key):
+              GenerationInfo.fromJson(entry.value as Map<String, dynamic>),
+      },
+    );
+  }
+}
+
+class Profile {
+  const Profile({
+    required this.userId,
+    required this.authProvider,
+    required this.email,
+    required this.generation,
+    required this.enlistDate,
+    required this.graduationDate,
+    required this.dischargeDate,
+    required this.isCustomDate,
+    required this.onboardingCompleted,
+  });
+
+  final String userId;
+  final String authProvider;
+  final String? email;
+  final int? generation;
+  final DateTime? enlistDate;
+  final DateTime? graduationDate;
+  final DateTime? dischargeDate;
+  final bool isCustomDate;
+  final bool onboardingCompleted;
+
+  static DateTime? _date(Object? value) =>
+      value == null ? null : parseIsoDate(value as String);
+
+  factory Profile.fromJson(Map<String, dynamic> json) => Profile(
+        userId: json['userId'] as String,
+        authProvider: json['authProvider'] as String,
+        email: json['email'] as String?,
+        generation: json['generation'] as int?,
+        enlistDate: _date(json['enlistDate']),
+        graduationDate: _date(json['graduationDate']),
+        dischargeDate: _date(json['dischargeDate']),
+        isCustomDate: json['isCustomDate'] as bool,
+        onboardingCompleted: json['onboardingCompleted'] as bool,
+      );
+}
+
+/// 서버가 제공하는 로그인 수단과 이메일 인증 코드 전달 방식.
+class ProviderAvailability {
+  const ProviderAvailability({
+    required this.google,
+    required this.kakao,
+    required this.naver,
+    required this.apple,
+    required this.emailDelivery,
+  });
+
+  final bool google;
+  final bool kakao;
+  final bool naver;
+  final bool apple;
+  final String emailDelivery;
+
+  bool get emailSendsMail => emailDelivery == 'smtp';
+
+  factory ProviderAvailability.fromJson(Map<String, dynamic> json) {
+    final providers = json['providers'] as Map<String, dynamic>? ?? const {};
+    final verification = json['emailVerification'] as Map<String, dynamic>? ?? const {};
+    bool flag(String key) => providers[key] == true;
+    return ProviderAvailability(
+      google: flag('google'),
+      kakao: flag('kakao'),
+      naver: flag('naver'),
+      apple: flag('apple'),
+      emailDelivery: verification['delivery'] as String? ?? 'log',
+    );
+  }
+
+  static const fallback = ProviderAvailability(
+    google: true,
+    kakao: true,
+    naver: true,
+    apple: false,
+    emailDelivery: 'log',
+  );
+}

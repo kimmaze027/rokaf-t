@@ -1,0 +1,14 @@
+{
+  "name": "rokaf-t-server",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "start": "bun run src/index.ts",
+    "dev": "bun --watch run src/index.ts",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "nodemailer": "^10.6.6"
+  }
+}

@@ -4,12 +4,28 @@
 
 ## Quick start
 
-현재 단계는 핵심 기능 명세 작성 단계입니다.
-
 - 기능 명세서: [`docs/SPEC.md`](./docs/SPEC.md)
-  - 공군 기수별 입대일·수료일·전역일 결정론적 파싱 및 정적 JSON 배포 명세
-  - 다중 로그인/회원가입(Google·Naver·Kakao·Apple·이메일) 및 최초 가입 온보딩(기수 입력 → 입영·전역일 확인 → 수동 수정) 명세
-- 수집 파이프라인 및 앱 구현 코드는 명세 확정 후 순차 추가 예정입니다.
+- Android 앱(Flutter): [`app/`](./app) — 로그인·이메일 인증, 기수 온보딩(확인/수동 수정), D-Day 대시보드
+- 백엔드(Bun + SQLite): [`server/`](./server) — 인증/프로필 API, 이메일 인증 코드, `classes.json` ETag 배포
+- 기수 데이터: `data/classes.json` (현재 병무청 공식 자료로 검증된 887~898기)
+
+```bash
+# 백엔드 (Tailscale IP 100.67.145.75:8788 바인딩)
+cd server && bun run src/index.ts
+
+# 서버 테스트
+cd server && bun test
+
+# 앱 의존성/테스트
+cd app && flutter pub get && flutter test
+
+# 데이터 재생성 + 앱 번들 사본 동기화
+python3 scripts/generate_classes.py
+python3 scripts/sync_app_assets.py
+```
+
+앱은 기본적으로 `http://100.67.145.75:8788`과 통신한다. 다른 주소는
+`--dart-define=API_BASE=http://<host>:8788`로 교체한다.
 
 ## Configuration
 
@@ -38,7 +54,10 @@
 
 ## Development
 
-구현 단계 진입 시 Python(수집·검증 스크립트) 및 관련 테스트 스위트를 추가할 예정입니다.
+- `scripts/generate_classes.py` — 명세 §4 전역일 공식과 §6 무결성 검증을 구현한 데이터 생성기 (현재는 검증된 887~898기 시드)
+- `server/` — 인증(이메일 소셜 토큰 검증 포함), 온보딩 프로필, `classes.json` ETag 배포 API와 bun 테스트
+- `app/` — Flutter Android 클라이언트. 오프라인 번들 + ETag 동기화, 일정 변경 감지
+- 수집 파이프라인(병무청 PDF/HTML 파서, GitHub Actions)은 아직 미구현입니다.
 
 - 기본 브랜치 전략: GitHub Flow (`main` 기준 PR 머지)
 - 저장소 내 문서 및 코드 주석 언어: 한국어 (저장소 소유자 명시 설정)

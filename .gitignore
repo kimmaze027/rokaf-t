@@ -11,3 +11,14 @@ __pycache__/
 venv/
 dist/
 build/
+# server runtime data
+server/data/
+*.db
+*.db-wal
+*.db-shm
+
+# flutter
+app/.dart_tool/
+app/build/
+app/.flutter-plugins*
+app/.packages
