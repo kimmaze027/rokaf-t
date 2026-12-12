@@ -118,13 +118,22 @@ class _CalendarScreenState extends State<CalendarScreen> {
       _events.where((event) => event.covers(DateTime.utc(day.year, day.month, day.day))).toList();
 
   Future<void> _openEditor({CalendarEvent? existing, DateTime? day}) async {
-    final saved = await showModalBottomSheet<bool>(
+    final saved = await showDialog<bool>(
       context: context,
-      isScrollControlled: true,
-      builder: (_) => _EventEditor(
-        api: widget.session.api,
-        event: existing,
-        initialDate: day ?? _selected,
+      builder: (_) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        clipBehavior: Clip.antiAlias,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          // 키보드가 올라와 높이가 줄면 다이얼로그 안에서만 스크롤된다.
+          child: SingleChildScrollView(
+            child: _EventEditor(
+              api: widget.session.api,
+              event: existing,
+              initialDate: day ?? _selected,
+            ),
+          ),
+        ),
       ),
     );
     if (saved == true) {
@@ -423,7 +432,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final isSaturday = day.weekday == 6;
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: () => setState(() => _selected = day),
+      onTap: () {
+        setState(() => _selected = day);
+        _openEditor(day: day);
+      },
       // 행 높이가 내용보다 낮아지는 작은 화면에서는 셀 전체를 비율 유지로 줄인다.
       child: FittedBox(
         fit: BoxFit.scaleDown,
@@ -711,18 +723,37 @@ class _EventEditorState extends State<_EventEditor> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final isNew = widget.event == null;
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + bottomInset),
+      padding: const EdgeInsets.fromLTRB(20, 10, 10, 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            widget.event == null ? '일정 추가' : '일정 수정',
-            style: theme.textTheme.titleLarge,
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(isNew ? '일정 추가' : '일정 수정', style: theme.textTheme.titleLarge),
+                    Text(
+                      formatKoreanDate(_start),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: '닫기',
+                onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+                icon: const Icon(Icons.close),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           SegmentedButton<EventKind>(
             showSelectedIcon: false,
             segments: [
@@ -735,6 +766,7 @@ class _EventEditorState extends State<_EventEditor> {
           const SizedBox(height: 16),
           TextField(
             controller: _title,
+            autofocus: isNew,
             decoration: const InputDecoration(labelText: '제목', hintText: '예: 포상휴가'),
             textInputAction: TextInputAction.next,
           ),
@@ -782,7 +814,7 @@ class _EventEditorState extends State<_EventEditor> {
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
             child: _saving
                 ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                : Text(widget.event == null ? '추가' : '저장'),
+                : Text(isNew ? '추가' : '저장'),
           ),
         ],
       ),
