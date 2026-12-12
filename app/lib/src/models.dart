@@ -198,36 +198,23 @@ enum MilitaryRank {
   final String label;
   final int monthlyPay;
 
-  /// 복무 n개월 차(1부터). 군인사법 시행규칙 제32조 최저복무기간 기준.
-  static MilitaryRank forServiceMonth(int month) {
-    if (month <= 2) {
-      return MilitaryRank.private_;
-    }
-    if (month <= 8) {
-      return MilitaryRank.privateFirstClass_;
-    }
-    if (month <= 14) {
-      return MilitaryRank.corporal_;
-    }
-    return MilitaryRank.sergeant_;
-  }
-
   static MilitaryRank byLabel(String label) =>
       MilitaryRank.values.firstWhere((rank) => rank.label == label);
 }
 
 /// 병 봉급 지급 구분.
 enum PaydayKind {
+  /// 첫 급여: 입대한 달(일할) + 다음 달(전액)을 한 번에 지급.
+  first('first', '첫 급여', '첫급여'),
+
   /// 매월 10일 정규 지급(해당 월분 선급).
-  regular('regular', '월급'),
+  regular('regular', '월급', '월급');
 
-  /// 25일 정산 지급(입영월·전역월 일할분).
-  settlement('settlement', '정산');
-
-  const PaydayKind(this.value, this.label);
+  const PaydayKind(this.value, this.label, this.shortLabel);
 
   final String value;
   final String label;
+  final String shortLabel;
 
   static PaydayKind byValue(String value) =>
       PaydayKind.values.firstWhere((kind) => kind.value == value, orElse: () => PaydayKind.regular);
@@ -242,6 +229,8 @@ class Payday {
     required this.rank,
     required this.amount,
     required this.prorated,
+    required this.periodStart,
+    required this.periodEnd,
   });
 
   final DateTime date;
@@ -251,6 +240,10 @@ class Payday {
   final int amount;
   final bool prorated;
 
+  /// 지급 대상 기간(입대한 달·전역하는 달은 일부).
+  final DateTime periodStart;
+  final DateTime periodEnd;
+
   factory Payday.fromJson(Map<String, dynamic> json) => Payday(
         date: parseIsoDate(json['date'] as String),
         kind: PaydayKind.byValue(json['kind'] as String? ?? 'regular'),
@@ -258,10 +251,19 @@ class Payday {
         rank: MilitaryRank.byLabel(json['rank'] as String),
         amount: json['amount'] as int,
         prorated: json['prorated'] as bool? ?? false,
+        periodStart: parseIsoDate(json['periodStart'] as String),
+        periodEnd: parseIsoDate(json['periodEnd'] as String),
       );
 
-  /// 예: `12월 10일 월급`, `10월 25일 정산`
+  /// 예: `10월 25일 첫 급여`, `11월 10일 월급`
   String get title => '${date.month}월 ${date.day}일 ${kind.label}';
+
+  /// 예: `9월 28일~10월 31일`
+  String get periodLabel {
+    final start = '${periodStart.month}월 ${periodStart.day}일';
+    final end = '${periodEnd.month}월 ${periodEnd.day}일';
+    return start == end ? start : '$start~$end';
+  }
 }
 
 /// 캘린더 일정 종류.

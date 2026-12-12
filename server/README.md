@@ -50,7 +50,7 @@ bun run src/index.ts
 | `POST` | `/v1/events` | 일정 생성 (`kind`: `leave`/`schedule`/`duty`/`etc`) |
 | `PATCH` | `/v1/events/:id` | 일정 수정 (부분 필드, `endDate: null`로 종료일 해제) |
 | `DELETE` | `/v1/events/:id` | 일정 삭제 |
-| `GET` | `/v1/pay` | 입영일·전역일 기준 지급일 목록: 매월 10일 정규(일할), 입영월·전역월 25일 정산, 진급일 기준 일할 |
+| `GET` | `/v1/pay` | 입영일·전역일 기준 지급일 목록: 매월 10일 선급, 입영월·전역월 일할, 20일 이후 입대자는 다음 달 25일 첫 급여(입영월+다음 달), 진급은 매월 1일자 |
 
 인증은 `Authorization: Bearer <accessToken>` 헤더를 사용합니다. Access 토큰 24시간, 리프레시 토큰 30일이며 리프레시 시 기존 토큰은 폐기됩니다.
 

@@ -346,7 +346,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               child: payday == null
                   ? null
                   : Text(
-                      payday.kind.label,
+                      payday.kind.shortLabel,
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontSize: 9,
                         height: 1.2,
@@ -411,6 +411,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   Text(
                     formatWon(payday.amount),
                     style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    payday.periodLabel,
+                    style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
                   ),
                 ],
               ),

@@ -56,31 +56,24 @@ void main() {
 }
 
 void payTests() {
-  test('월급일 파싱(정산·일할)', () {
+  test('월급일 파싱(첫 급여·기간)', () {
     final payday = Payday.fromJson(const {
       'date': '2026-10-25',
-      'kind': 'settlement',
-      'serviceMonth': 1,
+      'kind': 'first',
+      'serviceMonth': 2,
       'rank': '이병',
-      'amount': 75000,
+      'amount': 825000,
       'prorated': true,
+      'periodStart': '2026-09-28',
+      'periodEnd': '2026-10-31',
     });
-    expect(payday.kind, PaydayKind.settlement);
-    expect(payday.kind.label, '정산');
-    expect(payday.title, '10월 25일 정산');
+    expect(payday.kind, PaydayKind.first);
+    expect(payday.kind.label, '첫 급여');
+    expect(payday.kind.shortLabel, '첫급여');
+    expect(payday.title, '10월 25일 첫 급여');
+    expect(payday.periodLabel, '9월 28일~10월 31일');
     expect(payday.prorated, isTrue);
-    expect(payday.amount, 75000);
-  });
-
-  test('계급 진급 시기 (§32 최저복무기간)', () {
-    expect(MilitaryRank.forServiceMonth(1).label, '이병');
-    expect(MilitaryRank.forServiceMonth(2).label, '이병');
-    expect(MilitaryRank.forServiceMonth(3).label, '일병');
-    expect(MilitaryRank.forServiceMonth(8).label, '일병');
-    expect(MilitaryRank.forServiceMonth(9).label, '상병');
-    expect(MilitaryRank.forServiceMonth(14).label, '상병');
-    expect(MilitaryRank.forServiceMonth(15).label, '병장');
-    expect(MilitaryRank.forServiceMonth(21).label, '병장');
+    expect(payday.amount, 825000);
   });
 
   test('계급별 기본봉급', () {
