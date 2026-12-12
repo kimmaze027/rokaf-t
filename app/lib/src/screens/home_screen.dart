@@ -1,12 +1,48 @@
 import 'package:flutter/material.dart';
 
+import '../api.dart';
 import '../models.dart';
 import '../session.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.session});
 
   final SessionController session;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  SessionController get session => widget.session;
+
+  List<Payday> _paydays = const [];
+  bool _payFailed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPay();
+  }
+
+  /// 전역까지 받는 총 급여에 쓰는 지급일 목록.
+  Future<void> _loadPay() async {
+    try {
+      final paydays = await session.api.fetchPaydays();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _paydays = paydays;
+        _payFailed = false;
+      });
+    } on ApiException {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _payFailed = true);
+    }
+  }
 
   Future<void> _refresh(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -57,6 +93,7 @@ class HomeScreen extends StatelessWidget {
     );
     if (apply == true) {
       await session.applyScheduleChange(info);
+      await _loadPay();
     }
   }
 
@@ -85,11 +122,13 @@ class HomeScreen extends StatelessWidget {
             ],
           ),
           body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
             children: [
               _ddayCard(theme, profile),
               const SizedBox(height: 12),
               _detailCard(theme, profile, info),
+              const SizedBox(height: 12),
+              _payCard(theme),
               if (info != null && !info.confirmed && !profile.isCustomDate) ...[
                 const SizedBox(height: 12),
                 _notice(
@@ -189,6 +228,118 @@ class HomeScreen extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _payCard(ThemeData theme) {
+    final colors = theme.colorScheme;
+    if (_payFailed) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(Icons.payments_outlined, color: colors.onSurfaceVariant),
+              const SizedBox(width: 12),
+              const Expanded(child: Text('총 급여를 불러오지 못했습니다.')),
+              TextButton(onPressed: _loadPay, child: const Text('다시 시도')),
+            ],
+          ),
+        ),
+      );
+    }
+    if (_paydays.isEmpty) {
+      return Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Icon(Icons.payments_outlined, color: colors.onSurfaceVariant),
+              const SizedBox(width: 12),
+              const Text('총 급여 계산 중입니다.'),
+            ],
+          ),
+        ),
+      );
+    }
+    final summary = PaySummary.from(_paydays);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.payments_outlined, size: 18, color: colors.primary),
+                const SizedBox(width: 8),
+                Text(
+                  '전역까지 받는 총 급여',
+                  style: theme.textTheme.labelLarge?.copyWith(color: colors.onSurfaceVariant),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              formatWon(summary.total),
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.5,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '${summary.count}회 지급 · 수당·공제 제외',
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+            ),
+            const SizedBox(height: 14),
+            for (final rank in MilitaryRank.values)
+              if (summary.amountFor(rank) > 0)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 44,
+                        child: Text(
+                          rank.label,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      Expanded(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: summary.total == 0
+                                ? 0
+                                : summary.amountFor(rank) / summary.total,
+                            minHeight: 6,
+                            backgroundColor: colors.surfaceContainerHighest,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      SizedBox(
+                        width: 104,
+                        child: Text(
+                          formatWon(summary.amountFor(rank)),
+                          textAlign: TextAlign.right,
+                          style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            const SizedBox(height: 6),
+            Text(
+              '2026년 봉급표(이병 75만·일병 90만·상병 120만·병장 150만) 기준입니다.',
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+            ),
+          ],
+        ),
       ),
     );
   }

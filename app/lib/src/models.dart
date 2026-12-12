@@ -266,6 +266,33 @@ class Payday {
   }
 }
 
+/// 전역까지 받는 봉급 합계. 서버가 내려준 지급일 목록을 그대로 더한다.
+class PaySummary {
+  const PaySummary({
+    required this.total,
+    required this.count,
+    required this.byRank,
+  });
+
+  final int total;
+  final int count;
+  final Map<MilitaryRank, int> byRank;
+
+  factory PaySummary.from(Iterable<Payday> paydays) {
+    var total = 0;
+    var count = 0;
+    final byRank = <MilitaryRank, int>{};
+    for (final payday in paydays) {
+      total += payday.amount;
+      count += 1;
+      byRank[payday.rank] = (byRank[payday.rank] ?? 0) + payday.amount;
+    }
+    return PaySummary(total: total, count: count, byRank: byRank);
+  }
+
+  int amountFor(MilitaryRank rank) => byRank[rank] ?? 0;
+}
+
 /// 캘린더 일정 종류.
 enum EventKind {
   leave('leave', '휴가'),

@@ -76,6 +76,30 @@ void payTests() {
     expect(payday.amount, 825000);
   });
 
+  test('전역까지 총 급여 합계', () {
+    Payday payday(String date, String kind, String rank, int amount, String start, String end) =>
+        Payday.fromJson({
+          'date': date,
+          'kind': kind,
+          'serviceMonth': 1,
+          'rank': rank,
+          'amount': amount,
+          'prorated': true,
+          'periodStart': start,
+          'periodEnd': end,
+        });
+    final summary = PaySummary.from([
+      payday('2026-10-25', 'first', '이병', 825000, '2026-09-28', '2026-10-31'),
+      payday('2026-11-10', 'regular', '이병', 750000, '2026-11-01', '2026-11-30'),
+      payday('2026-12-10', 'regular', '일병', 900000, '2026-12-01', '2026-12-31'),
+    ]);
+    expect(summary.total, 2475000);
+    expect(summary.count, 3);
+    expect(summary.amountFor(MilitaryRank.private_), 1575000);
+    expect(summary.amountFor(MilitaryRank.privateFirstClass_), 900000);
+    expect(summary.amountFor(MilitaryRank.corporal_), 0);
+  });
+
   test('계급별 기본봉급', () {
     expect(MilitaryRank.private_.monthlyPay, 750000);
     expect(MilitaryRank.privateFirstClass_.monthlyPay, 900000);
