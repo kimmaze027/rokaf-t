@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp, type AppApi } from "../src/app";
 import { Store, type Profile } from "../src/store";
-import { buildPaySchedule } from "../src/pay";
+import { buildPaySchedule, promotionDates } from "../src/pay";
+
+const round = (value: number) => Math.round(value);
 
 const CLASSES = new URL("../../data/classes.json", import.meta.url).pathname;
 
@@ -460,25 +462,44 @@ describe("일정(캘린더)", () => {
 
   test("월급일 산출", async () => {
     const res = await call<{
-      paydays: { date: string; kind: string; rank: string; amount: number; serviceMonth: number }[];
+      paydays: {
+        date: string;
+        kind: string;
+        rank: string;
+        amount: number;
+        serviceMonth: number;
+        prorated: boolean;
+        periodStart: string;
+        periodEnd: string;
+      }[];
       note: string;
     }>("GET", "/v1/pay", undefined, token);
     expect(res.status).toBe(200);
     const paydays = res.json?.paydays ?? [];
-    // 2026-10-26 입영: 10월 10일 지급을 놓쳤으므로 10월분은 11월 25일에 정산된다.
+    // 2026-10-26 입영(급여자료 마감 20일 이후): 첫 급여는 11월 25일,
+    // 10월 26일~31일(6일) + 11월 전액이 한 번에 들어온다.
     expect(paydays[0]).toMatchObject({
-      date: "2026-11-10",
+      date: "2026-11-25",
+      kind: "first",
+      rank: "이병",
+      amount: 895_161,
+      prorated: true,
+      periodStart: "2026-10-26",
+      periodEnd: "2026-11-30",
+    });
+    // 10월 26일 입영 → 2개월 완료 12월 26일 → 일병 진급은 2027년 1월 1일자.
+    expect(paydays[1]).toMatchObject({
+      date: "2026-12-10",
       kind: "regular",
       rank: "이병",
       amount: 750_000,
-      serviceMonth: 2,
+      prorated: false,
     });
-    expect(paydays[1]).toMatchObject({
-      date: "2026-11-25",
-      kind: "settlement",
-      rank: "이병",
-      amount: 145_161,
-      serviceMonth: 1,
+    expect(paydays[2]).toMatchObject({
+      date: "2027-01-10",
+      kind: "regular",
+      rank: "일병",
+      amount: 900_000,
     });
     const last = paydays[paydays.length - 1];
     // 전역월(2028-07-25)은 25일분 일할 계산.
@@ -487,29 +508,57 @@ describe("일정(캘린더)", () => {
       kind: "regular",
       rank: "병장",
       amount: 1_209_677,
+      periodStart: "2028-07-01",
+      periodEnd: "2028-07-25",
     });
-    // 21개월 정규 + 입영월 정산 1회
-    expect(paydays.length).toBe(22);
+    // 첫 급여(2개월분) + 이후 20개월 = 21회
+    expect(paydays.length).toBe(21);
     expect(res.json?.note).toContain("기본봉급");
   });
 
-  test("9월 28일 입영: 9월분이 10월 25일 정산으로 잡힌다", () => {
+  test("9월 28일 입영: 첫 급여는 10월 25일(9월분+10월분)", () => {
     const paydays = buildPaySchedule("2026-09-28", "2028-06-27");
-    expect(paydays[0]).toMatchObject({ date: "2026-10-10", kind: "regular", amount: 750_000 });
-    expect(paydays[1]).toMatchObject({
+    // 9월은 3일 일할(75,000원), 10월은 전액(750,000원)
+    expect(paydays[0]).toMatchObject({
       date: "2026-10-25",
-      kind: "settlement",
-      serviceMonth: 1,
+      kind: "first",
       rank: "이병",
-      amount: 75_000,
+      amount: 825_000,
+      prorated: true,
+      periodStart: "2026-09-28",
+      periodEnd: "2026-10-31",
+    });
+    // 진급은 매월 1일자: 12/1 일병, 6/1 상병, 12/1 병장
+    expect(promotionDates("2026-09-28")).toEqual([
+      { rank: "일병", date: "2026-12-01" },
+      { rank: "상병", date: "2027-06-01" },
+      { rank: "병장", date: "2027-12-01" },
+    ]);
+    expect(paydays[1]).toMatchObject({ date: "2026-11-10", rank: "이병", amount: 750_000 });
+    expect(paydays[2]).toMatchObject({ date: "2026-12-10", rank: "일병", amount: 900_000 });
+    // 전역일 6/27: 6월분은 27일 일할.
+    expect(paydays[paydays.length - 1]).toMatchObject({
+      date: "2028-06-10",
+      rank: "병장",
+      amount: 1_350_000,
       prorated: true,
     });
-    // 진급월(11-28 일병)은 월 중간 진급으로 일할 계산된다.
-    expect(paydays[2]).toMatchObject({ date: "2026-11-10", amount: 765_000, prorated: true });
-    // 2028-06-27 전역: 6월분은 27일 일할.
-    expect(paydays[paydays.length - 1]).toMatchObject({ date: "2028-06-10", amount: 1_350_000 });
+    expect(paydays.length).toBe(21);
   });
 
+  test("입영일이 20일 이전이면 다음 달 10일에 첫 급여", () => {
+    // 2026-12-07 입영: 12월 7~31일(25일) + 2027년 1월 전액
+    const paydays = buildPaySchedule("2026-12-07", "2028-09-06");
+    expect(paydays[0]).toMatchObject({
+      date: "2027-01-10",
+      kind: "first",
+      serviceMonth: 2,
+      rank: "이병",
+      amount: round(750_000 * 25 / 31) + 750_000,
+      prorated: true,
+    });
+    expect(paydays[1]).toMatchObject({ date: "2027-02-10", rank: "이병", amount: 750_000 });
+  });
 
   test("온보딩 미완료면 월급일 조회 거부", async () => {
     const res = await call<ErrorBody>("GET", "/v1/pay", undefined, otherToken);
