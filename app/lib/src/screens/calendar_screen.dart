@@ -19,7 +19,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
   late DateTime _selected;
   List<CalendarEvent> _events = const [];
   List<Payday> _paydays = const [];
-  bool _loading = true;
+  /// 첫 로드에서만 그리드 자리를 스피너로 대체한다.
+  bool _initialLoading = true;
+  /// 그리드를 유지한 채 새 달 일정을 가져오는 중.
+  bool _fetching = false;
+  /// 월 이동 애니메이션 방향(-1 이전 달, 1 다음 달).
+  double _slide = 1;
+  /// 응답 순서가 뒤바뀌어도 마지막 요청만 반영한다.
+  int _requestId = 0;
   String? _error;
 
   @override
@@ -28,47 +35,67 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final today = DateTime.now();
     _month = DateTime.utc(today.year, today.month);
     _selected = DateTime.utc(today.year, today.month, today.day);
-    _load();
+    _load(includePay: true);
   }
 
   DateTime get _monthStart => DateTime.utc(_month.year, _month.month);
   DateTime get _monthEnd => DateTime.utc(_month.year, _month.month + 1, 0);
 
-  Future<void> _load() async {
+  /// 보고 있는 달의 일정을 가져온다.
+  ///
+  /// [includePay]가 false면 이미 받아 둔 월급일 목록을 그대로 쓴다. 월급일은
+  /// 입영일·전역일이 바뀔 때만 달라지므로 달을 넘길 때마다 다시 받을 이유가 없다.
+  Future<void> _load({bool includePay = false}) async {
+    final id = ++_requestId;
     setState(() {
-      _loading = true;
       _error = null;
+      if (!_initialLoading) {
+        _fetching = true;
+      }
     });
     try {
       final api = widget.session.api;
       final results = await Future.wait<Object>([
-        api.listEvents(from: _monthStart.subtract(const Duration(days: 7)), to: _monthEnd.add(const Duration(days: 7))),
-        api.fetchPaydays(),
+        api.listEvents(
+          from: _monthStart.subtract(const Duration(days: 7)),
+          to: _monthEnd.add(const Duration(days: 7)),
+        ),
+        if (includePay || _paydays.isEmpty)
+          api.fetchPaydays()
+        else
+          Future<List<Payday>>.value(_paydays),
       ]);
-      if (!mounted) {
+      if (!mounted || id != _requestId) {
         return;
       }
       setState(() {
         _events = results[0] as List<CalendarEvent>;
         _paydays = results[1] as List<Payday>;
-        _loading = false;
+        _initialLoading = false;
+        _fetching = false;
       });
     } on ApiException catch (error) {
-      if (!mounted) {
+      if (!mounted || id != _requestId) {
         return;
       }
       setState(() {
         _error = error.message;
-        _loading = false;
+        _initialLoading = false;
+        _fetching = false;
       });
     }
   }
 
   void _changeMonth(int delta) {
+    final target = DateTime.utc(_month.year, _month.month + delta);
+    final lastDay = DateTime.utc(target.year, target.month + 1, 0).day;
+    final day = _selected.day <= lastDay ? _selected.day : lastDay;
     setState(() {
-      _month = DateTime.utc(_month.year, _month.month + delta);
-      _selected = DateTime.utc(_month.year, _month.month, 1);
+      _month = target;
+      _selected = DateTime.utc(target.year, target.month, day);
+      _slide = delta.toDouble();
     });
+    // 달을 넘길 때 그리드는 그대로 두고 일정만 교체한다(스피너 없음).
     _load();
   }
 
@@ -149,7 +176,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
         actions: [
           IconButton(
             tooltip: '새로고침',
-            onPressed: _load,
+            onPressed: () => _load(includePay: true),
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -160,18 +187,46 @@ class _CalendarScreenState extends State<CalendarScreen> {
         label: const Text('일정 추가'),
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () => _load(includePay: true),
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
           children: [
             _monthHeader(theme),
-            if (_loading) const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
-              child: Center(child: CircularProgressIndicator()),
-            ) else if (_error != null)
-              _errorCard(theme)
+            // 높이를 고정해 두어 진행 표시가 나타났다 사라져도 그리드가 흔들리지 않는다.
+            SizedBox(
+              height: 2,
+              child: _fetching ? const LinearProgressIndicator(minHeight: 2) : null,
+            ),
+            const SizedBox(height: 4),
+            if (_error != null) ...[
+              _errorCard(theme),
+              const SizedBox(height: 12),
+            ],
+            if (_initialLoading)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 48),
+                child: Center(child: CircularProgressIndicator()),
+              )
             else
-              _monthGrid(theme),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeOutCubic,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: Offset(0.06 * _slide, 0),
+                      end: Offset.zero,
+                    ).animate(animation),
+                    child: child,
+                  ),
+                ),
+                child: KeyedSubtree(
+                  key: ValueKey<String>('${_month.year}-${_month.month}'),
+                  child: _monthGrid(theme),
+                ),
+              ),
             const SizedBox(height: 20),
             for (final payday in monthPaydays) ...[
               _payCard(theme, payday),
@@ -212,7 +267,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
             onPressed: () {
               final today = DateTime.now();
               setState(() {
-                _month = DateTime.utc(today.year, today.month);
+                final target = DateTime.utc(today.year, today.month);
+                _slide = target.isAfter(_month) ? 1 : -1;
+                _month = target;
                 _selected = DateTime.utc(today.year, today.month, today.day);
               });
               _load();
