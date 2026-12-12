@@ -18,7 +18,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
   late DateTime _month;
   late DateTime _selected;
   List<CalendarEvent> _events = const [];
-  Map<DateTime, Payday> _paydays = const {};
+  List<Payday> _paydays = const [];
   bool _loading = true;
   String? _error;
 
@@ -50,10 +50,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
       }
       setState(() {
         _events = results[0] as List<CalendarEvent>;
-        _paydays = {
-          for (final payday in results[1] as List<Payday>)
-            DateTime.utc(payday.date.year, payday.date.month, payday.date.day): payday,
-        };
+        _paydays = results[1] as List<Payday>;
         _loading = false;
       });
     } on ApiException catch (error) {
@@ -75,7 +72,20 @@ class _CalendarScreenState extends State<CalendarScreen> {
     _load();
   }
 
-  Payday? _paydayOn(DateTime day) => _paydays[DateTime.utc(day.year, day.month, day.day)];
+  Payday? _paydayOn(DateTime day) {
+    final target = DateTime.utc(day.year, day.month, day.day);
+    for (final payday in _paydays) {
+      if (DateTime.utc(payday.date.year, payday.date.month, payday.date.day) == target) {
+        return payday;
+      }
+    }
+    return null;
+  }
+
+  List<Payday> _paydaysInMonth() => [
+        for (final payday in _paydays)
+          if (payday.date.year == _month.year && payday.date.month == _month.month) payday,
+      ];
 
   List<CalendarEvent> _eventsOn(DateTime day) =>
       _events.where((event) => event.covers(DateTime.utc(day.year, day.month, day.day))).toList();
@@ -130,8 +140,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // 월급 카드는 선택일과 무관하게 보고 있는 달의 10일 기준으로 항상 노출한다.
-    final monthPayday = _paydays[DateTime.utc(_month.year, _month.month, 10)];
+    // 월급 카드는 선택일과 무관하게 보고 있는 달의 지급일 기준으로 항상 노출한다.
+    final monthPaydays = _paydaysInMonth();
     final selectedEvents = _eventsOn(_selected);
     return Scaffold(
       appBar: AppBar(
@@ -163,8 +173,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
             else
               _monthGrid(theme),
             const SizedBox(height: 20),
-            if (monthPayday != null) _payCard(theme, monthPayday),
-            if (monthPayday != null) const SizedBox(height: 12),
+            for (final payday in monthPaydays) ...[
+              _payCard(theme, payday),
+              const SizedBox(height: 12),
+            ],
             Text(
               '${_selected.month}월 ${_selected.day}일 일정',
               style: theme.textTheme.titleMedium,
@@ -334,7 +346,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               child: payday == null
                   ? null
                   : Text(
-                      '급여',
+                      payday.kind.label,
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontSize: 9,
                         height: 1.2,
@@ -390,7 +402,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${payday.date.month}월 10일 월급일',
+                    payday.prorated ? '${payday.title} · 일할' : payday.title,
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),

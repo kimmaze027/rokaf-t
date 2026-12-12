@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp, type AppApi } from "../src/app";
 import { Store, type Profile } from "../src/store";
+import { buildPaySchedule } from "../src/pay";
 
 const CLASSES = new URL("../../data/classes.json", import.meta.url).pathname;
 
@@ -459,23 +460,56 @@ describe("일정(캘린더)", () => {
 
   test("월급일 산출", async () => {
     const res = await call<{
-      paydays: { date: string; rank: string; amount: number; serviceMonth: number }[];
+      paydays: { date: string; kind: string; rank: string; amount: number; serviceMonth: number }[];
       note: string;
     }>("GET", "/v1/pay", undefined, token);
     expect(res.status).toBe(200);
     const paydays = res.json?.paydays ?? [];
-    expect(paydays[0]?.date).toBe("2026-11-10");
-    expect(paydays[0]?.rank).toBe("이병");
-    expect(paydays[0]?.amount).toBe(750_000);
+    // 2026-10-26 입영: 10월 10일 지급을 놓쳤으므로 10월분은 11월 25일에 정산된다.
+    expect(paydays[0]).toMatchObject({
+      date: "2026-11-10",
+      kind: "regular",
+      rank: "이병",
+      amount: 750_000,
+      serviceMonth: 2,
+    });
+    expect(paydays[1]).toMatchObject({
+      date: "2026-11-25",
+      kind: "settlement",
+      rank: "이병",
+      amount: 145_161,
+      serviceMonth: 1,
+    });
     const last = paydays[paydays.length - 1];
-    expect(last?.date).toBe("2028-07-10");
-    expect(last?.rank).toBe("병장");
-    expect(last?.amount).toBe(1_500_000);
-    // 21개월 복무: 입영 2026-10, 첫 지급 2026-11 ~ 마지막 2028-07 = 21회
-    expect(paydays.length).toBe(21);
-    expect(paydays.every((p) => p.date.endsWith("-10"))).toBe(true);
+    // 전역월(2028-07-25)은 25일분 일할 계산.
+    expect(last).toMatchObject({
+      date: "2028-07-10",
+      kind: "regular",
+      rank: "병장",
+      amount: 1_209_677,
+    });
+    // 21개월 정규 + 입영월 정산 1회
+    expect(paydays.length).toBe(22);
     expect(res.json?.note).toContain("기본봉급");
   });
+
+  test("9월 28일 입영: 9월분이 10월 25일 정산으로 잡힌다", () => {
+    const paydays = buildPaySchedule("2026-09-28", "2028-06-27");
+    expect(paydays[0]).toMatchObject({ date: "2026-10-10", kind: "regular", amount: 750_000 });
+    expect(paydays[1]).toMatchObject({
+      date: "2026-10-25",
+      kind: "settlement",
+      serviceMonth: 1,
+      rank: "이병",
+      amount: 75_000,
+      prorated: true,
+    });
+    // 진급월(11-28 일병)은 월 중간 진급으로 일할 계산된다.
+    expect(paydays[2]).toMatchObject({ date: "2026-11-10", amount: 765_000, prorated: true });
+    // 2028-06-27 전역: 6월분은 27일 일할.
+    expect(paydays[paydays.length - 1]).toMatchObject({ date: "2028-06-10", amount: 1_350_000 });
+  });
+
 
   test("온보딩 미완료면 월급일 조회 거부", async () => {
     const res = await call<ErrorBody>("GET", "/v1/pay", undefined, otherToken);

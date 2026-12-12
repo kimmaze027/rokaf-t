@@ -56,6 +56,22 @@ void main() {
 }
 
 void payTests() {
+  test('월급일 파싱(정산·일할)', () {
+    final payday = Payday.fromJson(const {
+      'date': '2026-10-25',
+      'kind': 'settlement',
+      'serviceMonth': 1,
+      'rank': '이병',
+      'amount': 75000,
+      'prorated': true,
+    });
+    expect(payday.kind, PaydayKind.settlement);
+    expect(payday.kind.label, '정산');
+    expect(payday.title, '10월 25일 정산');
+    expect(payday.prorated, isTrue);
+    expect(payday.amount, 75000);
+  });
+
   test('계급 진급 시기 (§32 최저복무기간)', () {
     expect(MilitaryRank.forServiceMonth(1).label, '이병');
     expect(MilitaryRank.forServiceMonth(2).label, '이병');

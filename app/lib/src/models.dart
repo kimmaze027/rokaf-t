@@ -216,26 +216,52 @@ enum MilitaryRank {
       MilitaryRank.values.firstWhere((rank) => rank.label == label);
 }
 
-/// 월급일 한 건. 서버가 입영일·전역일로 계산해 내려준다.
+/// 병 봉급 지급 구분.
+enum PaydayKind {
+  /// 매월 10일 정규 지급(해당 월분 선급).
+  regular('regular', '월급'),
+
+  /// 25일 정산 지급(입영월·전역월 일할분).
+  settlement('settlement', '정산');
+
+  const PaydayKind(this.value, this.label);
+
+  final String value;
+  final String label;
+
+  static PaydayKind byValue(String value) =>
+      PaydayKind.values.firstWhere((kind) => kind.value == value, orElse: () => PaydayKind.regular);
+}
+
+/// 월급일 한 건. 서버가 입영일·전역일·진급일로 일할 계산해 내려준다.
 class Payday {
   const Payday({
     required this.date,
+    required this.kind,
     required this.serviceMonth,
     required this.rank,
     required this.amount,
+    required this.prorated,
   });
 
   final DateTime date;
+  final PaydayKind kind;
   final int serviceMonth;
   final MilitaryRank rank;
   final int amount;
+  final bool prorated;
 
   factory Payday.fromJson(Map<String, dynamic> json) => Payday(
         date: parseIsoDate(json['date'] as String),
+        kind: PaydayKind.byValue(json['kind'] as String? ?? 'regular'),
         serviceMonth: json['serviceMonth'] as int,
         rank: MilitaryRank.byLabel(json['rank'] as String),
         amount: json['amount'] as int,
+        prorated: json['prorated'] as bool? ?? false,
       );
+
+  /// 예: `12월 10일 월급`, `10월 25일 정산`
+  String get title => '${date.month}월 ${date.day}일 ${kind.label}';
 }
 
 /// 캘린더 일정 종류.
