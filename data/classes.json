@@ -1,8 +1,128 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-30T11:49:04Z",
+  "updatedAt": "2026-12-12T04:06:15Z",
   "latestGeneration": 898,
   "generations": {
+    "875": {
+      "generation": 875,
+      "round": "25-10",
+      "enlistDate": "2026-01-19",
+      "graduationDate": null,
+      "dischargeDate": "2027-10-18",
+      "confirmed": false,
+      "source": "mma_annual_pdf",
+      "sourcePostId": "1520539"
+    },
+    "876": {
+      "generation": 876,
+      "round": "25-11",
+      "enlistDate": "2026-02-23",
+      "graduationDate": null,
+      "dischargeDate": "2027-11-22",
+      "confirmed": false,
+      "source": "mma_annual_pdf",
+      "sourcePostId": "1520539"
+    },
+    "877": {
+      "generation": 877,
+      "round": "25-12",
+      "enlistDate": "2026-03-23",
+      "graduationDate": null,
+      "dischargeDate": "2027-12-22",
+      "confirmed": false,
+      "source": "mma_annual_pdf",
+      "sourcePostId": "1520539"
+    },
+    "878": {
+      "generation": 878,
+      "round": "26-1",
+      "enlistDate": "2026-04-20",
+      "graduationDate": null,
+      "dischargeDate": "2028-01-19",
+      "confirmed": false,
+      "source": "mma_annual_pdf",
+      "sourcePostId": "1520539"
+    },
+    "879": {
+      "generation": 879,
+      "round": "26-2",
+      "enlistDate": "2026-05-18",
+      "graduationDate": null,
+      "dischargeDate": "2028-02-17",
+      "confirmed": false,
+      "source": "mma_annual_pdf",
+      "sourcePostId": "1520539"
+    },
+    "880": {
+      "generation": 880,
+      "round": "26-3",
+      "enlistDate": "2026-06-22",
+      "graduationDate": null,
+      "dischargeDate": "2028-03-21",
+      "confirmed": false,
+      "source": "mma_annual_pdf",
+      "sourcePostId": "1520539"
+    },
+    "881": {
+      "generation": 881,
+      "round": "26-4",
+      "enlistDate": "2026-07-27",
+      "graduationDate": null,
+      "dischargeDate": "2028-04-26",
+      "confirmed": false,
+      "source": "mma_annual_pdf",
+      "sourcePostId": "1520539"
+    },
+    "882": {
+      "generation": 882,
+      "round": "26-5",
+      "enlistDate": "2026-08-31",
+      "graduationDate": null,
+      "dischargeDate": "2028-05-30",
+      "confirmed": false,
+      "source": "mma_annual_pdf",
+      "sourcePostId": "1520539"
+    },
+    "883": {
+      "generation": 883,
+      "round": "26-6",
+      "enlistDate": "2026-09-28",
+      "graduationDate": null,
+      "dischargeDate": "2028-06-27",
+      "confirmed": false,
+      "source": "mma_annual_pdf",
+      "sourcePostId": "1520539"
+    },
+    "884": {
+      "generation": 884,
+      "round": "26-7",
+      "enlistDate": "2026-10-26",
+      "graduationDate": null,
+      "dischargeDate": "2028-07-25",
+      "confirmed": false,
+      "source": "mma_annual_pdf",
+      "sourcePostId": "1520539"
+    },
+    "885": {
+      "generation": 885,
+      "round": "26-8",
+      "enlistDate": "2026-11-23",
+      "graduationDate": null,
+      "dischargeDate": "2028-08-22",
+      "confirmed": false,
+      "source": "mma_annual_pdf",
+      "sourcePostId": "1520539"
+    },
+    "886": {
+      "generation": 886,
+      "round": "26-9",
+      "enlistDate": "2026-12-21",
+      "graduationDate": null,
+      "dischargeDate": "2028-09-20",
+      "confirmed": false,
+      "source": "mma_annual_pdf",
+      "sourcePostId": "1520539"
+    },
     "887": {
       "generation": 887,
       "round": "26-10",
