@@ -1,4 +1,4 @@
-/** 서버 엔트리포인트. Tailscale IP 등 외부 인터페이스에서 접속 가능하도록 바인딩한다. */
+/** 서버 엔트리포인트. Cloudflare Tunnel이 같은 호스트의 루프백으로 연결하므로 기본은 127.0.0.1에만 바인딩한다. */
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { createApp } from "./app";
@@ -6,7 +6,7 @@ import { createMailerFromEnv } from "./mailer";
 import { Store } from "./store";
 
 const port = Number(process.env.PORT ?? 8788);
-const hostname = process.env.HOST ?? "0.0.0.0";
+const hostname = process.env.HOST ?? "127.0.0.1";
 const dbPath = process.env.DB_PATH ?? new URL("../data/rokaf.db", import.meta.url).pathname;
 const classesPath =
   process.env.CLASSES_PATH ?? new URL("../../data/classes.json", import.meta.url).pathname;

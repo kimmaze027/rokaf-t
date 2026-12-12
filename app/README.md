@@ -1,13 +1,13 @@
 # 공군 기수 앱 (Flutter)
 
-`docs/SPEC.md` §7.2, §9 구현. Tailscale IP로 배포되는 백엔드와 통신한다.
+`docs/SPEC.md` §7.2, §9 구현. `https://rokaf-api.kimmiro.com`(Cloudflare Tunnel) 백엔드와 통신한다.
 
 ## 실행/빌드
 
 ```bash
 cd app
 flutter pub get
-# 백엔드 주소 변경 시: --dart-define=API_BASE=http://<host>:8788
+# 백엔드 주소 변경 시: --dart-define=API_BASE=https://<host>
 flutter build apk --release
 ```
 
