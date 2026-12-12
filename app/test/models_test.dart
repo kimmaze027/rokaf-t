@@ -128,5 +128,26 @@ void payTests() {
     expect(event.covers(DateTime.utc(2027, 4, 6)), isFalse);
     expect(event.covers(DateTime.utc(2027, 3, 31)), isFalse);
     expect(event.periodLabel, '2027년 4월 1일 (목) ~ 2027년 4월 5일 (월)');
+    expect(event.shortPeriodLabel, '4.1(목)~4.5(월) · 5일');
+  });
+
+  test('짧은 기간 표기: 하루 일정과 해를 넘기는 기간', () {
+    CalendarEvent event(DateTime start, DateTime? end) => CalendarEvent(
+          id: 'e',
+          kind: EventKind.leave,
+          title: '휴가',
+          startDate: start,
+          endDate: end,
+          memo: null,
+        );
+    expect(event(DateTime.utc(2027, 4, 1), null).shortPeriodLabel, '4.1(목)');
+    expect(
+      event(DateTime.utc(2027, 4, 1), DateTime.utc(2027, 4, 1)).shortPeriodLabel,
+      '4.1(목)',
+    );
+    expect(
+      event(DateTime.utc(2027, 12, 30), DateTime.utc(2028, 1, 2)).shortPeriodLabel,
+      '12.30(목)~2028.1.2(일) · 4일',
+    );
   });
 }

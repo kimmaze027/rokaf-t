@@ -347,6 +347,20 @@ class CalendarEvent {
     }
     return '${formatKoreanDate(startDate)} ~ ${formatKoreanDate(endDate!)}';
   }
+
+  /// 캘린더 목록용 짧은 기간 표기. 예: `4.1(목)~4.5(월) · 5일`.
+  /// 해가 바뀌는 기간만 끝 날짜에 연도를 붙인다.
+  String get shortPeriodLabel {
+    String short(DateTime date) =>
+        '${date.month}.${date.day}(${_koreanWeekdays[date.weekday - 1]})';
+    final end = endDate;
+    if (end == null || end == startDate) {
+      return short(startDate);
+    }
+    final days = end.difference(startDate).inDays + 1;
+    final endYear = end.year == startDate.year ? '' : '${end.year}.';
+    return '${short(startDate)}~$endYear${short(end)} · $days일';
+  }
 }
 
 /// 원 단위 금액을 `1,500,000원` 형태로.

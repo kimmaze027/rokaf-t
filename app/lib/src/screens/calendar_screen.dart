@@ -181,70 +181,140 @@ class _CalendarScreenState extends State<CalendarScreen> {
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openEditor(day: _selected),
-        icon: const Icon(Icons.add),
-        label: const Text('일정 추가'),
-      ),
-      body: RefreshIndicator(
-        onRefresh: () => _load(includePay: true),
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
-          children: [
-            _monthHeader(theme),
-            // 높이를 고정해 두어 진행 표시가 나타났다 사라져도 그리드가 흔들리지 않는다.
-            SizedBox(
-              height: 2,
-              child: _fetching ? const LinearProgressIndicator(minHeight: 2) : null,
-            ),
-            const SizedBox(height: 4),
-            if (_error != null) ...[
-              _errorCard(theme),
-              const SizedBox(height: 12),
-            ],
-            if (_initialLoading)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 48),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeOutCubic,
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: animation,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: Offset(0.06 * _slide, 0),
-                      end: Offset.zero,
-                    ).animate(animation),
-                    child: child,
+      body: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+          // 페이지 스크롤 없이 한 화면에 들어오게 한다: 그리드가 남는 높이를 채우고,
+          // 선택일 일정만 하단 패널 안에서 스크롤된다.
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _monthHeader(theme),
+              // 높이를 고정해 두어 진행 표시가 나타났다 사라져도 그리드가 흔들리지 않는다.
+              SizedBox(
+                height: 2,
+                child: _fetching ? const LinearProgressIndicator(minHeight: 2) : null,
+              ),
+              const SizedBox(height: 4),
+              if (_error != null) ...[
+                _errorBanner(theme),
+                const SizedBox(height: 8),
+              ],
+              if (_initialLoading)
+                const Expanded(child: Center(child: CircularProgressIndicator()))
+              else ...[
+                Expanded(
+                  flex: 5,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 180),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeOutCubic,
+                    layoutBuilder: (current, previous) => Stack(
+                      fit: StackFit.expand,
+                      children: [...previous, if (current != null) current],
+                    ),
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: Offset(0.06 * _slide, 0),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                    child: KeyedSubtree(
+                      key: ValueKey<String>('${_month.year}-${_month.month}'),
+                      child: _monthGrid(theme),
+                    ),
                   ),
                 ),
-                child: KeyedSubtree(
-                  key: ValueKey<String>('${_month.year}-${_month.month}'),
-                  child: _monthGrid(theme),
+                const SizedBox(height: 8),
+                // 월급일은 달마다 한 번이다(정규 10일 또는 첫 급여 25일).
+                for (final payday in monthPaydays) ...[
+                  _payCard(theme, payday),
+                  const SizedBox(height: 8),
+                ],
+                _selectedHeader(theme, selectedEvents.length),
+                Expanded(
+                  flex: 3,
+                  child: RefreshIndicator(
+                    onRefresh: () => _load(includePay: true),
+                    child: ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.zero,
+                      children: [
+                        if (selectedEvents.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text(
+                              '등록된 일정이 없습니다.',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        for (final event in selectedEvents) _eventTile(theme, event),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            const SizedBox(height: 20),
-            for (final payday in monthPaydays) ...[
-              _payCard(theme, payday),
-              const SizedBox(height: 12),
+              ],
             ],
-            Text(
-              '${_selected.month}월 ${_selected.day}일 일정',
-              style: theme.textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            if (selectedEvents.isEmpty)
-              Text(
-                '등록된 일정이 없습니다.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _selectedHeader(ThemeData theme, int count) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            count == 0
+                ? '${_selected.month}월 ${_selected.day}일 일정'
+                : '${_selected.month}월 ${_selected.day}일 일정 $count',
+            style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
+        ),
+        TextButton.icon(
+          onPressed: () => _openEditor(day: _selected),
+          icon: const Icon(Icons.add, size: 18),
+          label: const Text('추가'),
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _errorBanner(ThemeData theme) {
+    final colors = theme.colorScheme;
+    return Material(
+      color: colors.errorContainer,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+        child: Row(
+          children: [
+            Icon(Icons.error_outline, size: 18, color: colors.onErrorContainer),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                _error ?? '일정을 불러오지 못했습니다.',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(color: colors.onErrorContainer),
               ),
-            for (final event in selectedEvents) _eventTile(theme, event),
+            ),
+            TextButton(
+              onPressed: () => _load(includePay: _paydays.isEmpty),
+              child: const Text('다시 시도'),
+            ),
           ],
         ),
       ),
@@ -292,37 +362,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 
 
-  Widget _errorCard(ThemeData theme) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '일정을 불러오지 못했습니다',
-              style: theme.textTheme.titleSmall,
-            ),
-            const SizedBox(height: 4),
-            Text(_error ?? '', style: theme.textTheme.bodySmall),
-            const SizedBox(height: 8),
-            FilledButton.tonal(onPressed: _load, child: const Text('다시 시도')),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _monthGrid(ThemeData theme) {
-    final firstWeekday = _monthStart.weekday; // 1=월
+    final leading = _monthStart.weekday - 1; // 월요일 시작
     final daysInMonth = _monthEnd.day;
-    final cells = <Widget>[];
-    for (var i = 1; i < firstWeekday; i++) {
-      cells.add(const SizedBox.shrink());
-    }
-    for (var day = 1; day <= daysInMonth; day++) {
-      cells.add(_dayCell(theme, DateTime.utc(_month.year, _month.month, day)));
-    }
+    final weeks = ((leading + daysInMonth) / 7).ceil();
 
     return Column(
       children: [
@@ -336,23 +379,36 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: label == '일'
                           ? theme.colorScheme.error
-                          : theme.colorScheme.onSurfaceVariant,
+                          : label == '토'
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ),
               ),
           ],
         ),
-        const SizedBox(height: 2),
-        GridView.count(
-          crossAxisCount: 7,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          childAspectRatio: 0.86,
-          children: cells,
-        ),
+        const SizedBox(height: 4),
+        // 고정 비율 대신 남는 높이를 주 수로 나눠, 화면 크기와 무관하게 한 화면에 들어온다.
+        for (var week = 0; week < weeks; week++)
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var weekday = 0; weekday < 7; weekday++)
+                  Expanded(child: _cellAt(theme, week * 7 + weekday - leading + 1, daysInMonth)),
+              ],
+            ),
+          ),
       ],
     );
+  }
+
+  Widget _cellAt(ThemeData theme, int day, int daysInMonth) {
+    if (day < 1 || day > daysInMonth) {
+      return const SizedBox.shrink();
+    }
+    return _dayCell(theme, DateTime.utc(_month.year, _month.month, day));
   }
 
   Widget _dayCell(ThemeData theme, DateTime day) {
@@ -368,9 +424,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () => setState(() => _selected = day),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+      // 행 높이가 내용보다 낮아지는 작은 화면에서는 셀 전체를 비율 유지로 줄인다.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Container(
               width: 30,
@@ -440,18 +498,19 @@ class _CalendarScreenState extends State<CalendarScreen> {
   Widget _payCard(ThemeData theme, Payday payday) {
     final colors = theme.colorScheme;
     return Card(
+      margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
             Container(
-              width: 40,
-              height: 40,
+              width: 36,
+              height: 36,
               decoration: BoxDecoration(
                 color: colors.primaryContainer,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(Icons.payments_outlined, size: 20, color: colors.onPrimaryContainer),
+              child: Icon(Icons.payments_outlined, size: 18, color: colors.onPrimaryContainer),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -460,19 +519,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 children: [
                   Text(
                     payday.prorated ? '${payday.title} · 일할' : payday.title,
-                    style: theme.textTheme.labelMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
+                    style: theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant),
                   ),
-                  const SizedBox(height: 2),
                   Text(
                     formatWon(payday.amount),
-                    style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    payday.periodLabel,
-                    style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                    style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
                   ),
                 ],
               ),
@@ -480,9 +531,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(payday.rank.label, style: theme.textTheme.labelLarge),
                 Text(
-                  '${payday.serviceMonth}개월 차',
+                  '${payday.rank.label} · ${payday.serviceMonth}개월 차',
+                  style: theme.textTheme.labelMedium,
+                ),
+                Text(
+                  payday.periodLabel,
                   style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
                 ),
               ],
@@ -495,16 +549,19 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   Widget _eventTile(ThemeData theme, CalendarEvent event) {
     return Card(
+      margin: const EdgeInsets.only(top: 6),
       child: ListTile(
+        dense: true,
+        visualDensity: VisualDensity.compact,
         leading: Icon(_kindIcon(event.kind), color: _kindColor(theme, event.kind)),
         title: Text(event.title),
         subtitle: Text(
           [
             event.kind.label,
-            event.periodLabel,
+            event.shortPeriodLabel,
             if (event.memo != null && event.memo!.isNotEmpty) event.memo!,
           ].join(' · '),
-          maxLines: 2,
+          maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
         trailing: PopupMenuButton<String>(
