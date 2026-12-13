@@ -53,6 +53,60 @@ void main() {
     expect(data.lookup(889)?.dischargeDate, DateTime.utc(2028, 12, 14));
     expect(data.lookup(890), isNull);
   });
+
+group('복무 진행률', () {
+  final enlist = DateTime(2026, 9, 28);
+  final discharge = DateTime(2028, 6, 27);
+
+  test('입영 0시부터 전역 0시까지를 100%로 본다', () {
+    final progress = ServiceProgress.at(
+      enlistDate: enlist,
+      dischargeDate: discharge,
+      now: enlist,
+    );
+    expect(progress.ratio, 0);
+    expect(progress.percentLabel, '0.00000000');
+  });
+
+  test('절반 시점은 정확히 50%다', () {
+    final progress = ServiceProgress.at(
+      enlistDate: DateTime(2026, 9, 28),
+      dischargeDate: DateTime(2026, 9, 29),
+      now: DateTime(2026, 9, 28, 12),
+    );
+    expect(progress.elapsed, const Duration(hours: 12));
+    expect(progress.percentLabel, '50.00000000');
+  });
+
+  test('1초 경과가 소수점 8자리에 드러난다', () {
+    final progress = ServiceProgress.at(
+      enlistDate: enlist,
+      dischargeDate: discharge,
+      now: enlist.add(const Duration(seconds: 1)),
+    );
+    expect(progress.total, discharge.difference(enlist));
+    expect(progress.percentLabel, '0.00000181');
+  });
+
+  test('입영 전은 0%, 전역 후는 100%로 클램프한다', () {
+    expect(
+      ServiceProgress.at(
+        enlistDate: enlist,
+        dischargeDate: discharge,
+        now: DateTime(2026, 9, 1),
+      ).percentLabel,
+      '0.00000000',
+    );
+    expect(
+      ServiceProgress.at(
+        enlistDate: enlist,
+        dischargeDate: discharge,
+        now: DateTime(2028, 8, 1),
+      ).percentLabel,
+      '100.00000000',
+    );
+  });
+});
 }
 
 void payTests() {

@@ -21,7 +21,7 @@ flutter build apk --release
 - `lib/src/session.dart` — 세션·온보딩 상태 머신
 - `lib/src/screens/auth_screen.dart` — 이메일 로그인/회원가입, 이메일 인증
 - `lib/src/screens/onboarding_screen.dart` — 기수 입력 → 일정 확인 → 수동 수정 (3단계)
-- `lib/src/screens/home_screen.dart` — D-Day, 복무율, 일정 변경 감지
+- `lib/src/screens/home_screen.dart` — D-Day, 실시간 복무율(소수점 8자리), 일정 변경 감지
 - `lib/src/screens/settings_screen.dart` — 일정 재수정, 로그아웃, 계정 삭제
 
 ## 오프라인

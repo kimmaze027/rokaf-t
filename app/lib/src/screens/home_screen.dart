@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api.dart';
@@ -15,14 +17,58 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   SessionController get session => widget.session;
-
   List<Payday> _paydays = const [];
   bool _payFailed = false;
+
+  /// 복무율을 실시간으로 갱신하는 시계. 이 값만 다시 그리므로 화면 전체를 리빌드하지 않는다.
+  final ValueNotifier<DateTime> _clock = ValueNotifier(DateTime.now());
+  Timer? _tick;
+
+  /// 탭이 보이고 앱이 포그라운드일 때만 시간을 흘려보낸다.
+  bool _tabVisible = true;
+  bool _appVisible = true;
+  late final AppLifecycleListener _lifecycle;
+
+  bool get _running => _tabVisible && _appVisible;
 
   @override
   void initState() {
     super.initState();
     _loadPay();
+    _lifecycle = AppLifecycleListener(
+      onStateChange: (state) {
+        _appVisible = state == AppLifecycleState.resumed;
+        _syncClock();
+      },
+    );
+    _tick = Timer.periodic(const Duration(milliseconds: 200), (_) {
+      if (!mounted || !_running) {
+        return;
+      }
+      _clock.value = DateTime.now();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tabVisible = TickerMode.valuesOf(context).enabled;
+    _syncClock();
+  }
+
+  /// 다시 보이는 순간 바로 맞는 값을 보여주고, 화면 밖에서는 시계를 멈춘다.
+  void _syncClock() {
+    if (_running) {
+      _clock.value = DateTime.now();
+    }
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    _lifecycle.dispose();
+    _clock.dispose();
+    super.dispose();
   }
 
   /// 전역까지 받는 총 급여에 쓰는 지급일 목록.
@@ -162,72 +208,82 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _ddayCard(ThemeData theme, Profile profile) {
-    final today = DateUtils.dateOnly(DateTime.now());
+    final colors = theme.colorScheme;
     final discharge = DateUtils.dateOnly(profile.dischargeDate!);
     final enlist = DateUtils.dateOnly(profile.enlistDate!);
-    final remain = discharge.difference(today).inDays;
-    final total = discharge.difference(enlist).inDays;
-    final elapsed = today.difference(enlist).inDays;
-    final progress = total <= 0 ? 1.0 : (elapsed / total).clamp(0.0, 1.0);
-    final label = remain > 0 ? 'D-$remain' : remain == 0 ? 'D-DAY' : 'D+${-remain}';
-    final colors = theme.colorScheme;
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: colors.primary,
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+      child: ValueListenableBuilder<DateTime>(
+        valueListenable: _clock,
+        builder: (context, now, _) {
+          final remain = discharge.difference(DateUtils.dateOnly(now)).inDays;
+          final progress = ServiceProgress.at(
+            enlistDate: enlist,
+            dischargeDate: discharge,
+            now: now,
+          );
+          final label = remain > 0 ? 'D-$remain' : remain == 0 ? 'D-DAY' : 'D+${-remain}';
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  remain > 0 ? '전역까지' : '전역 후',
-                  style: theme.textTheme.labelLarge?.copyWith(color: Colors.white70),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      remain > 0 ? '전역까지' : '전역 후',
+                      style: theme.textTheme.labelLarge?.copyWith(color: Colors.white70),
+                    ),
+                  ),
+                  Text(
+                    '${progress.percentLabel}% 복무',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                style: theme.textTheme.displaySmall?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.5,
                 ),
               ),
-              Text(
-                '${(progress * 100).clamp(0, 100).toStringAsFixed(1)}% 복무',
-                style: theme.textTheme.labelMedium?.copyWith(color: Colors.white70),
+              const SizedBox(height: 18),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  value: progress.ratio,
+                  minHeight: 6,
+                  backgroundColor: Colors.white24,
+                  valueColor: const AlwaysStoppedAnimation(Colors.white),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '${_compactDate(enlist)} 입대',
+                    style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
+                  ),
+                  Text(
+                    '${_compactDate(discharge)} 전역',
+                    style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
+                  ),
+                ],
               ),
             ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            style: theme.textTheme.displaySmall?.copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.5,
-            ),
-          ),
-          const SizedBox(height: 18),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: progress.toDouble(),
-              minHeight: 6,
-              backgroundColor: Colors.white24,
-              valueColor: const AlwaysStoppedAnimation(Colors.white),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '${_compactDate(enlist)} 입대',
-                style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
-              ),
-              Text(
-                '${_compactDate(discharge)} 전역',
-                style: theme.textTheme.bodySmall?.copyWith(color: Colors.white70),
-              ),
-            ],
-          ),
-        ],
+          );
+        },
       ),
     );
   }
