@@ -24,9 +24,9 @@ class _RootShellState extends State<RootShell> {
       body: IndexedStack(
         index: _index,
         children: [
-          HomeScreen(session: widget.session),
-          CalendarScreen(session: widget.session),
-          SettingsScreen(session: widget.session),
+          _tab(0, HomeScreen(session: widget.session)),
+          _tab(1, CalendarScreen(session: widget.session)),
+          _tab(2, SettingsScreen(session: widget.session)),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -52,4 +52,8 @@ class _RootShellState extends State<RootShell> {
       ),
     );
   }
+
+  /// 보이는 탭에서만 애니메이션과 실시간 시계가 돈다.
+  Widget _tab(int index, Widget child) =>
+      TickerMode(enabled: _index == index, child: child);
 }

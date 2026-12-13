@@ -30,6 +30,45 @@ DateTime addMonthsClamped(DateTime date, int months) {
 DateTime suggestedDischargeDate(DateTime enlistDate) =>
     addMonthsClamped(enlistDate, 21).subtract(const Duration(days: 1));
 
+/// 복무 진행률. 입영일 0시부터 전역일 0시까지를 100%로 보고, 현재 시각까지의 경과 비율을 계산한다.
+class ServiceProgress {
+  const ServiceProgress({required this.elapsed, required this.total});
+
+  /// [now] 시점의 진행률. 입영 전이면 0, 전역 후면 100%로 클램프한다.
+  factory ServiceProgress.at({
+    required DateTime enlistDate,
+    required DateTime dischargeDate,
+    required DateTime now,
+  }) {
+    final start = DateTime(enlistDate.year, enlistDate.month, enlistDate.day);
+    final end = DateTime(dischargeDate.year, dischargeDate.month, dischargeDate.day);
+    final total = end.difference(start);
+    if (total <= Duration.zero) {
+      return const ServiceProgress(elapsed: Duration.zero, total: Duration.zero);
+    }
+    var elapsed = now.difference(start);
+    if (elapsed < Duration.zero) {
+      elapsed = Duration.zero;
+    } else if (elapsed > total) {
+      elapsed = total;
+    }
+    return ServiceProgress(elapsed: elapsed, total: total);
+  }
+
+  final Duration elapsed;
+  final Duration total;
+
+  double get ratio {
+    if (total <= Duration.zero) {
+      return 1;
+    }
+    return elapsed.inMilliseconds / total.inMilliseconds;
+  }
+
+  /// 소수점 8자리 퍼센트 표기. 예: `11.82345678`
+  String get percentLabel => (ratio * 100).toStringAsFixed(8);
+}
+
 class GenerationInfo {
   const GenerationInfo({
     required this.generation,
